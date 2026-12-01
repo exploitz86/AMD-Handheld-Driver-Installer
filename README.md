@@ -5,6 +5,8 @@ and avoids the **Code 43** error caused by the GPU missing from the driver's `am
 
 It wraps a PowerShell script (embedded in the exe) and shows progress and a live log.
 
+If this saved you a headache, you can [buy me a coffee via PayPal](https://www.paypal.me/omarrana652).
+
 ## Devices
 
 | Device | Status |

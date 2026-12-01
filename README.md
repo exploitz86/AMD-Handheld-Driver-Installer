@@ -31,7 +31,7 @@ No AMD files are included in this repository - you supply the installer.
 2. Get `LegionGo2-Installer.exe` from [Releases](../../releases), or build it (below).
 3. Run it (needs administrator), pick the installer, press **Install**, restart.
 
-Logs: `C:\ProgramData\LegionGo2-ForceBind\last-run.log`
+Logs: `C:\ProgramData\AMDHandheldDriverInstaller\last-run.log`
 
 ## Build
 

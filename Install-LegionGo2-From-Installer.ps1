@@ -14,7 +14,7 @@ GPU (same as Device Manager > Have Disk) -> patch amdgcf.dat from the installed 
 -> install AMD Software (Adrenalin: AMD Settings + AMD DVR MSIs from the installer's ccc2_install.exe, the same
 payloads the package's Stage 3 uses) -> offer a restart.
   -NoSoftware     skip the Adrenalin step          -SoftwareOnly   only the Adrenalin step (e.g. after the restart)
-Log: C:\ProgramData\LegionGo2-ForceBind\last-run.log   (send me this if something fails)
+Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if something fails)
 #>
 [CmdletBinding()]param(
     [Parameter(Position=0)][string]$Installer='',
@@ -33,7 +33,7 @@ Log: C:\ProgramData\LegionGo2-ForceBind\last-run.log   (send me this if somethin
 Set-StrictMode -Version 2.0
 $ErrorActionPreference='Stop'
 $Latin1=[Text.Encoding]::GetEncoding(28591)
-$Backup=Join-Path $env:ProgramData 'LegionGo2-ForceBind'
+$Backup=Join-Path $env:ProgramData 'AMDHandheldDriverInstaller'
 $SidAdmins='*S-1-5-32-544:F'
 $SidTrustedInstaller='*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 $datSource=@'
@@ -988,7 +988,7 @@ try{
         try{Select-String -Path "$env:WINDIR\INF\setupapi.dev.log" -Pattern '!!!|E0000|failed|Error' -ErrorAction Stop|Select-Object -Last 15|ForEach-Object{$_.Line.Trim()}}catch{}
         Write-Host 'Fallback: install the driver by hand (Device Manager > Have Disk), then run this script with -SkipBind.' -ForegroundColor Yellow
     }
-    Write-Host 'Nothing else was changed after this point. Log: C:\ProgramData\LegionGo2-ForceBind\last-run.log' -ForegroundColor Yellow
+    Write-Host 'Nothing else was changed after this point. Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log' -ForegroundColor Yellow
 }finally{
     if($tempExtract -ne '' -and -not $KeepExtract -and (Test-Path -LiteralPath $tempExtract)){Remove-Item -LiteralPath $tempExtract -Recurse -Force -ErrorAction SilentlyContinue}
     try{Stop-Transcript|Out-Null}catch{}

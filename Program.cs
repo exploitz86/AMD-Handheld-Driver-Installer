@@ -310,7 +310,7 @@ namespace LegionGo2Installer
 
         static readonly string LogPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            @"LegionGo2-ForceBind\last-run.log");
+            @"AMDHandheldDriverInstaller\last-run.log");
 
         public MainForm()
         {

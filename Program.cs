@@ -286,7 +286,7 @@ namespace LegionGo2Installer
         Panel header;
         Chip chip;
         TextBox txtPath;
-        Button btnBrowse, btnRun, btnCancel, btnLog;
+        Button btnBrowse, btnRun, btnCancel, btnLog, btnDonate;
         Label lblHint, lblModeInfo, lblStep, lblTime, lblDevHint, lblDevCap;
         RadioButton rbFull, rbSoft, rbPatch, rbRevert;
         CheckBox chkSoft, chkForce;
@@ -320,8 +320,8 @@ namespace LegionGo2Installer
             Font = new Font("Segoe UI", 9.5f);
             BackColor = UI.Bg;
             ForeColor = UI.Fg;
-            ClientSize = new Size(860, 840);
-            MinimumSize = new Size(780, 720);
+            ClientSize = new Size(860, 780);
+            MinimumSize = new Size(760, 560);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
             AllowDrop = true;
@@ -386,6 +386,8 @@ namespace LegionGo2Installer
             Panel body = new Panel();
             body.Dock = DockStyle.Fill;
             body.Padding = new Padding(24, 4, 24, 4);
+            body.AutoScroll = true;
+            body.AutoScrollMinSize = new Size(0, 700);
             body.BackColor = UI.Bg;
 
             TableLayoutPanel main = MakeGrid();
@@ -602,6 +604,11 @@ namespace LegionGo2Installer
             flow.Controls.Add(btnRun);
             flow.Controls.Add(btnCancel);
             flow.Controls.Add(btnLog);
+
+            btnDonate = MakeButton("coffee", Color.FromArgb(255, 196, 57), Color.FromArgb(255, 214, 110), 180);
+            btnDonate.ForeColor = Color.FromArgb(30, 24, 8);
+            btnDonate.Margin = new Padding(10, 0, 0, 0);
+            flow.Controls.Add(btnDonate);
             footer.Controls.Add(flow);
 
             // ---------- header ----------
@@ -694,6 +701,14 @@ namespace LegionGo2Installer
             btnRun.Click += delegate { StartRun(); };
             btnCancel.Click += delegate { CancelRun(); };
             btnLog.Click += delegate { OpenLog(); };
+            btnDonate.Click += delegate
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("https://www.paypal.me/omarrana652") { UseShellExecute = true });
+                }
+                catch { }
+            };
 
             EventHandler modeChanged = delegate { UpdateUi(); };
             rbFull.CheckedChanged += modeChanged;
@@ -716,6 +731,19 @@ namespace LegionGo2Installer
                 {
                     txtPath.Text = files[0];
                     if (rbPatch.Checked || rbRevert.Checked) rbFull.Checked = true;
+                }
+            };
+
+            Shown += delegate
+            {
+                // Never let the window be bigger than the screen (small / scaled handheld displays).
+                Rectangle wa = Screen.FromControl(this).WorkingArea;
+                int w = Math.Min(Width, wa.Width);
+                int h = Math.Min(Height, wa.Height);
+                if (w != Width || h != Height)
+                {
+                    Size = new Size(w, h);
+                    Location = new Point(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2);
                 }
             };
 

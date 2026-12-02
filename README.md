@@ -40,6 +40,16 @@ your device. Downloads come from AMD, are checked for a valid Windows signature 
 AMD signer, and do not overwrite existing files. The installer checks the signature again
 before extraction. If AMD changes its pages or a download fails, use **Browse** instead.
 
+After a full install or patch-only operation, the GUI schedules a report-only check at
+the next login following a Windows restart. It checks the selected GPU's Windows problem
+code and whether its active driver INF matches the expected package. It does not verify
+AMD Software or every driver function, and it does not change or restore the driver.
+The check runs for the Windows account that launched the elevated installer; signing out
+without restarting leaves it pending. The GUI warns if the check cannot be scheduled.
+It uses a temporary current-user Windows startup entry, removed after the report is closed.
+Verification details are kept in `%LOCALAPPDATA%\AMDHandheldDriverInstaller\Postboot`.
+Revert and software-only operations do not schedule this check.
+
 Logs: `C:\ProgramData\AMDHandheldDriverInstaller\last-run.log`
 
 ## Build

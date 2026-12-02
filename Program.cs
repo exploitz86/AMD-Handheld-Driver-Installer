@@ -993,6 +993,71 @@ namespace LegionGo2Installer
             return "\"" + s.Replace("\"", "\\\"") + "\"";
         }
 
+        const string PostbootRunValue = "AMDHandheldDriverInstallerVerification";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        static void ClearPendingVerification()
+        {
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey, true))
+            {
+                if (key != null) key.DeleteValue(PostbootRunValue, false);
+            }
+        }
+
+        void RegisterPostbootVerification(string statePath)
+        {
+            if (!File.Exists(statePath))
+                throw new InvalidOperationException("The installer could not prepare the verification details.");
+            string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (String.IsNullOrEmpty(localData))
+                throw new InvalidOperationException("The current user's local application data folder is unavailable.");
+            string dir = Path.Combine(localData, "AMDHandheldDriverInstaller", "Postboot");
+            Directory.CreateDirectory(dir);
+            string stem = Path.Combine(dir, Guid.NewGuid().ToString("N"));
+            string state = stem + ".json";
+            string script = stem + ".ps1";
+            string command = null;
+            bool ownsState = false;
+            bool ownsScript = false;
+            try
+            {
+                File.Copy(statePath, state, false);
+                ownsState = true;
+                using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("PostbootVerifier.ps1"))
+                {
+                    if (source == null) throw new InvalidOperationException("The embedded verification script is missing.");
+                    using (FileStream destination = new FileStream(script, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        ownsScript = true;
+                        source.CopyTo(destination);
+                    }
+                }
+                string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                command = Quote(powershell) + " -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " + Quote(script);
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (key == null) throw new InvalidOperationException("Could not open the Windows startup registry key.");
+                    if (key.GetValue(PostbootRunValue) != null)
+                        throw new InvalidOperationException("Another post-restart verification is already pending.");
+                    key.SetValue(PostbootRunValue, command, RegistryValueKind.String);
+                    if (!String.Equals(key.GetValue(PostbootRunValue) as string, command, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Windows did not save the post-restart verification.");
+                }
+            }
+            catch
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (key != null && command != null &&
+                        String.Equals(key.GetValue(PostbootRunValue) as string, command, StringComparison.Ordinal))
+                        key.DeleteValue(PostbootRunValue, false);
+                }
+                if (ownsScript && File.Exists(script)) File.Delete(script);
+                if (ownsState && File.Exists(state)) File.Delete(state);
+                throw;
+            }
+        }
+
         string ExtractScript()
         {
             string dir = Path.Combine(Path.GetTempPath(), "LegionGo2-GUI-" + Guid.NewGuid().ToString("N"));
@@ -1048,6 +1113,17 @@ namespace LegionGo2Installer
             if (warn != null && MessageBox.Show(this, warn, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
 
+            if (m != Mode.SoftwareOnly)
+            {
+                try { ClearPendingVerification(); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not clear the previous post-restart check. No operation was started.\n\n" + ex.Message,
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+            }
+
             string script;
             try { script = ExtractScript(); }
             catch (Exception ex)
@@ -1077,6 +1153,8 @@ namespace LegionGo2Installer
                     args.Append(" -Revert");
                     break;
             }
+            if (m == Mode.Full || m == Mode.PatchOnly)
+                args.Append(" -PostbootStatePath ").Append(Quote(Path.Combine(tempDir, "postboot.json")));
             args.Append(" -NoRestartPrompt");
 
             ProcessStartInfo psi = new ProcessStartInfo();
@@ -1165,10 +1243,24 @@ namespace LegionGo2Installer
             running = false;
             clock.Stop();
             bar.Busy = false;
-            CleanupTemp();
             proc = null;
 
             bool ok = !cancelled && !sawError && exitCode == 0;
+            if (ok && (runMode == Mode.Full || runMode == Mode.PatchOnly))
+            {
+                try
+                {
+                    RegisterPostbootVerification(Path.Combine(tempDir, "postboot.json"));
+                    AppendLog("A report-only driver check is scheduled for your next login after restarting.", UI.Muted);
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("[WARN] Could not schedule the post-restart driver check: " + ex.Message, UI.Warn);
+                    MessageBox.Show(this, "The operation finished, but the post-restart driver check could not be scheduled.\n\n" + ex.Message,
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            CleanupTemp();
             if (cancelled)
             {
                 chip.SetState("Cancelled", UI.Warn);
@@ -1178,8 +1270,9 @@ namespace LegionGo2Installer
             }
             else if (ok)
             {
-                chip.SetState("Completed", UI.Good);
-                lblStep.Text = "Completed successfully";
+                bool needsDriverCheck = runMode == Mode.Full || runMode == Mode.PatchOnly;
+                chip.SetState(needsDriverCheck ? "Restart needed" : "Completed", needsDriverCheck ? UI.Warn : UI.Good);
+                lblStep.Text = needsDriverCheck ? "Operation finished - restart to check the driver" : "Completed successfully";
                 bar.Value = 100;
                 bar.FillColor = UI.Good;
             }

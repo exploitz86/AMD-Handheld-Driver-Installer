@@ -27,6 +27,7 @@ Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if s
     [switch]$KeepExtract,
     [switch]$ForceReinstall,
     [switch]$Revert,
+    [string]$PostbootStatePath='',
     [string]$HwPrefix='PCI\VEN_1002&DEV_150E&SUBSYS_381C17AA&REV_C5',
     [ValidateSet('Go2','Auto')][string]$Device='Go2'
 )
@@ -974,6 +975,28 @@ try{
     if($wantSoftware){
         if($wt -ne ''){Install-AmdSoftware $wt}
         else{Say '[SKIP] AMD Software: no installer or folder was given (run again with -Installer ... -SoftwareOnly after the restart).' 'Yellow'}
+    }
+    if($PostbootStatePath -ne '' -and -not $SoftwareOnly){
+        try{
+            if($SkipBind){
+                $current=Get-Bound $id
+                if($null -eq $current -or $current.Image -notmatch '\\u\d+\.inf_amd64_'){throw 'Could not identify the bound AMD package.'}
+                $pkg=Split-Path -Parent (Split-Path -Parent $current.Image)
+                $infs=@(Get-ChildItem -LiteralPath $pkg -File|Where-Object{$_.Name -match '^u\d+\.inf$'})
+                if($infs.Count -ne 1){throw 'Could not identify exactly one bound AMD INF.'}
+                $expectedInf=$infs[0].FullName
+            }else{$expectedInf=$infFile.FullName}
+            $boot=(Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+            if($null -eq $boot){throw 'Windows did not report the last boot time.'}
+            $state=[pscustomobject]@{
+                DeviceInstanceId=$id
+                ExpectedInfSha256=Sha $expectedInf
+                BootTimeUtc=$boot.ToUniversalTime().ToString('o')
+            }
+            [IO.File]::WriteAllText($PostbootStatePath,($state|ConvertTo-Json -Compress),[Text.Encoding]::UTF8)
+        }catch{
+            Say ('[WARN] Could not prepare post-restart verification: '+$_.Exception.Message) 'Yellow'
+        }
     }
     Say 'Done. RESTART Windows to finish. Undo the driver patch any time with -Revert.' 'Yellow'
     if(-not $NoRestartPrompt){

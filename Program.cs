@@ -612,11 +612,6 @@ namespace LegionGo2Installer
             flow.Controls.Add(btnRun);
             flow.Controls.Add(btnCancel);
             flow.Controls.Add(btnLog);
-
-            btnDonate = MakeButton("coffee", Color.FromArgb(255, 196, 57), Color.FromArgb(255, 214, 110), 180);
-            btnDonate.ForeColor = Color.FromArgb(30, 24, 8);
-            btnDonate.Margin = new Padding(10, 0, 0, 0);
-            flow.Controls.Add(btnDonate);
             footer.Controls.Add(flow);
 
             // ---------- header ----------
@@ -715,14 +710,6 @@ namespace LegionGo2Installer
             btnRun.Click += delegate { StartRun(); };
             btnCancel.Click += delegate { CancelRun(); };
             btnLog.Click += delegate { OpenLog(); };
-            btnDonate.Click += delegate
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo("https://www.paypal.me/omarrana652") { UseShellExecute = true });
-                }
-                catch { }
-            };
 
             EventHandler modeChanged = delegate { UpdateUi(); };
             rbFull.CheckedChanged += modeChanged;

@@ -34,6 +34,14 @@ No AMD files are included in this repository.
    **AMD releases** to choose and save one of up to five recent full Windows 11 installers.
 3. Press **Install**, then restart.
 
+In full-install mode, **Force reinstall even if already installed** also reinstalls AMD DVR
+when the selected package's version is already registered. AMD Settings is still skipped
+if its exact version is installed. This option is checked by default. A DVR reinstall may
+affect its settings and does not guarantee that the metrics overlay will work.
+
+The Go 2 patch enables AMD hotkeys by setting `HotkeysDisabled` to `0`, even if they
+were previously disabled.
+
 The release list comes from AMD's RX 9070 XT current and previous driver pages, not an
 AMD API or a handheld compatibility list. A listed release is not guaranteed to support
 your device. Downloads come from AMD, are checked for a valid Windows signature and an

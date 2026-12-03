@@ -14,6 +14,7 @@ GPU (same as Device Manager > Have Disk) -> patch amdgcf.dat from the installed 
 -> install AMD Software (Adrenalin: AMD Settings + AMD DVR MSIs from the installer's ccc2_install.exe, the same
 payloads the package's Stage 3 uses) -> offer a restart.
   -NoSoftware     skip the Adrenalin step          -SoftwareOnly   only the Adrenalin step (e.g. after the restart)
+  -ForceReinstall reinstall the driver and AMD DVR even when already installed
 Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if something fails)
 #>
 [CmdletBinding()]param(
@@ -556,7 +557,7 @@ $Settings=@(
     @('','DALNonStandardModesBCD5','Binary',[byte[]](0x07,0x20,0x12,0x80,0x00,0x00,0x00,0x00,0x08,0x00,0x12,0x80,0x00,0x00,0x00,0x00,0x09,0x00,0x16,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x16,0x00,0x00,0x00,0x00,0x00,0x10,0x80,0x19,0x20,0x00,0x00,0x00,0x00,0x12,0x00,0x19,0x20,0x00,0x00,0x00,0x00,0x14,0x40,0x25,0x60,0x00,0x00,0x00,0x00)),
     @('','ProblemReportUrl','String','show'),
     @('','DALRestrictedModesBCD5','Binary',[byte[]](0x16,0x00,0x12,0x00,0x00,0x00,0x00,0x00,0x12,0x80,0x10,0x24,0x00,0x00,0x00,0x00)),
-    @('','HotkeysDisabled','DWord',0x1),
+    @('','HotkeysDisabled','DWord',0x0),
     @('','dvr_ui_component_na','String','true'),
     @('','DFPFreeSyncDefault','DWord',1),
     @('','PP_WaitOnRegisterTimeout','DWord',0x2710),
@@ -898,7 +899,7 @@ function Install-AmdSoftware([string]$Wt){
         }
         $todo=@()
         foreach($i in $items){
-            if((Get-MsiState $i.Code) -eq 5 -and (Get-MsiVersion $i.Code) -eq $i.Ver){Say "[SKIP] $($i.Name) $($i.Ver) is already installed."}else{$todo+=$i}
+            if((Get-MsiState $i.Code) -eq 5 -and (Get-MsiVersion $i.Code) -eq $i.Ver -and -not ($ForceReinstall -and $i.Kind -eq 'DVR')){Say "[SKIP] $($i.Name) $($i.Ver) is already installed."}else{$todo+=$i}
         }
         if($todo.Count -eq 0){return}
         Say 'Stopping AMD Software processes and removing superseded AMD Settings/DVR products...' 'Cyan'
@@ -918,7 +919,7 @@ function Install-AmdSoftware([string]$Wt){
         }catch{Say ('[WARN] Could not remove the legacy Store app: '+$_.Exception.Message) 'Yellow'}
         foreach($i in $todo){
             if((Get-MsiState $i.Code) -eq 5){
-                Say "  $($i.Name) is registered but not the exact target; full uninstall first."
+                Say "  $($i.Name) is already registered; full uninstall first."
                 Invoke-Msi @('/x',$i.Code,'/qn','/norestart','REBOOT=ReallySuppress') ('remove-target-'+$i.Name) @(0,1605,1614,1641,3010)
             }
             Say "Installing $($i.Name) $($i.Ver)..." 'Cyan'

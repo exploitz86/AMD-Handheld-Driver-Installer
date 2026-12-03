@@ -34,10 +34,11 @@ No AMD files are included in this repository.
    **AMD releases** to choose and save one of up to five recent full Windows 11 installers.
 3. Press **Install**, then restart.
 
-In full-install mode, **Force reinstall even if already installed** also reinstalls AMD DVR
-when the selected package's version is already registered. AMD Settings is still skipped
-if its exact version is installed. This option is checked by default. A DVR reinstall may
-affect its settings and does not guarantee that the metrics overlay will work.
+In full-install mode, **Force reinstall even if already installed** reinstalls the driver.
+AMD Settings and AMD DVR are skipped when their exact version is installed. DVR is also
+checked for health (the `StartDVR` scheduled task and `AMDRSServ.exe`); if either is
+missing, DVR is reinstalled automatically, with or without Force reinstall. A DVR
+reinstall may affect its settings.
 
 The Go 2 patch enables AMD hotkeys by setting `HotkeysDisabled` to `0`, even if they
 were previously disabled.

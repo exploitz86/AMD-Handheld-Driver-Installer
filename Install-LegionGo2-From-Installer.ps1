@@ -14,7 +14,7 @@ GPU (same as Device Manager > Have Disk) -> patch amdgcf.dat from the installed 
 -> install AMD Software (Adrenalin: AMD Settings + AMD DVR MSIs from the installer's ccc2_install.exe, the same
 payloads the package's Stage 3 uses) -> offer a restart.
   -NoSoftware     skip the Adrenalin step          -SoftwareOnly   only the Adrenalin step (e.g. after the restart)
-  -ForceReinstall reinstall the driver and AMD DVR even when already installed
+  -ForceReinstall reinstall the driver even when already installed (AMD DVR is reinstalled only if registered but broken)
 Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if something fails)
 #>
 [CmdletBinding()]param(
@@ -877,6 +877,16 @@ function Stop-AmdRuntime{
     Stop-Process -Name 'RadeonSoftware','cncmd','AMDRSSrcExt','PresentMon-x64','AMDRSServ','amdow','RSServCmd' -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
 }
+function Get-DvrProblems{
+    $p=@()
+    if($null -eq (Get-ScheduledTask -TaskName 'StartDVR' -ErrorAction SilentlyContinue)){$p+='scheduled task StartDVR is missing'}
+    $found=$false
+    foreach($root in @("$env:ProgramFiles\AMD","${env:ProgramFiles(x86)}\AMD")){
+        if($root -and (Test-Path -LiteralPath $root) -and (Get-ChildItem -LiteralPath $root -Filter 'AMDRSServ.exe' -Recurse -File -ErrorAction SilentlyContinue|Select-Object -First 1)){$found=$true;break}
+    }
+    if(-not $found){$p+='AMDRSServ.exe is missing'}
+    return @($p)
+}
 function Install-AmdSoftware([string]$Wt){
     $bd=@(Get-ChildItem -LiteralPath $Wt -Directory|Where-Object{$_.Name -match '^B\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'ccc2_install.exe') -PathType Leaf)})
     if($bd.Count -ne 1){throw 'ccc2_install.exe (the AMD Software payload) was not found in the source.'}
@@ -899,7 +909,12 @@ function Install-AmdSoftware([string]$Wt){
         }
         $todo=@()
         foreach($i in $items){
-            if((Get-MsiState $i.Code) -eq 5 -and (Get-MsiVersion $i.Code) -eq $i.Ver -and -not ($ForceReinstall -and $i.Kind -eq 'DVR')){Say "[SKIP] $($i.Name) $($i.Ver) is already installed."}else{$todo+=$i}
+            $registered=((Get-MsiState $i.Code) -eq 5 -and (Get-MsiVersion $i.Code) -eq $i.Ver)
+            if($registered -and $i.Kind -eq 'DVR'){
+                $probs=@(Get-DvrProblems)
+                if($probs.Count -gt 0){Say ("[WARN] AMD-DVR is registered but looks broken ("+($probs -join '; ')+"); reinstalling.") 'Yellow';$registered=$false}
+            }
+            if($registered){Say "[SKIP] $($i.Name) $($i.Ver) is already installed."}else{$todo+=$i}
         }
         if($todo.Count -eq 0){return}
         Say 'Stopping AMD Software processes and removing superseded AMD Settings/DVR products...' 'Cyan'

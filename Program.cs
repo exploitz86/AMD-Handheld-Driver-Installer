@@ -283,7 +283,7 @@ namespace LegionGo2Installer
         enum Mode { Full, SoftwareOnly, PatchOnly, Revert }
 
         // ---- UI ----
-        Panel header;
+        Panel header, body;
         Chip chip;
         TextBox txtPath;
         Button btnBrowse, btnReleases, btnRun, btnCancel, btnLog;
@@ -314,8 +314,7 @@ namespace LegionGo2Installer
 
         public MainForm()
         {
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.None;
             Text = "Legion Go 2 Driver Installer";
             Font = new Font("Segoe UI", 9.5f);
             BackColor = UI.Bg;
@@ -328,6 +327,8 @@ namespace LegionGo2Installer
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             BuildUi();
+            using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+                ScaleForDpi(new SizeF(graphics.DpiX / 96f, graphics.DpiY / 96f));
             WireEvents();
             AutoDetectInstaller();
             DetectDevice();
@@ -335,6 +336,27 @@ namespace LegionGo2Installer
             AppendLog("Ready. Pick the official AMD Adrenalin installer and press Install.", UI.Muted);
             if (AppendLogDeferred.Length > 0) AppendLog(AppendLogDeferred, UI.Muted);
             AppendLog("Everything the installer does is shown here. Full log: " + LogPath, UI.Muted);
+        }
+
+        internal void ScaleForDpi(SizeF scale)
+        {
+            if (scale.Width != 1f || scale.Height != 1f) Scale(scale);
+            body.AutoScrollMinSize = new Size((int)Math.Ceiling(700 * scale.Width),
+                (int)Math.Ceiling(700 * scale.Height));
+        }
+
+        internal void FitToWorkingArea(Rectangle area)
+        {
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width),
+                Math.Min(MinimumSize.Height, area.Height));
+            int width = Math.Min(Width, area.Width);
+            int height = Math.Min(Height, area.Height);
+            if (width != Width || height != Height)
+            {
+                Size = new Size(width, height);
+                Location = new Point(area.Left + (area.Width - width) / 2,
+                    area.Top + (area.Height - height) / 2);
+            }
         }
 
         // ------------------------------------------------------------ UI construction
@@ -383,11 +405,10 @@ namespace LegionGo2Installer
             SuspendLayout();
 
             // ---------- body ----------
-            Panel body = new Panel();
+            body = new Panel();
             body.Dock = DockStyle.Fill;
             body.Padding = new Padding(24, 4, 24, 4);
             body.AutoScroll = true;
-            body.AutoScrollMinSize = new Size(0, 700);
             body.BackColor = UI.Bg;
 
             TableLayoutPanel main = MakeGrid();
@@ -737,15 +758,7 @@ namespace LegionGo2Installer
 
             Shown += delegate
             {
-                // Never let the window be bigger than the screen (small / scaled handheld displays).
-                Rectangle wa = Screen.FromControl(this).WorkingArea;
-                int w = Math.Min(Width, wa.Width);
-                int h = Math.Min(Height, wa.Height);
-                if (w != Width || h != Height)
-                {
-                    Size = new Size(w, h);
-                    Location = new Point(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2);
-                }
+                FitToWorkingArea(Screen.FromControl(this).WorkingArea);
             };
 
             clock = new Timer();

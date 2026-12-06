@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace LegionGo2Installer
+namespace AMDHandheldDriverInstaller
 {
     internal sealed class AmdRelease
     {
@@ -281,6 +281,7 @@ namespace LegionGo2Installer
             Label explanation = new Label { Text = "The 5 most recent Windows 11 full installers from AMD's pages.\nCompatibility with your handheld is not guaranteed.",
                 Location = new Point(15, 12), Size = new Size(550, 44) };
             Controls.Add(explanation);
+            UI.ConfigureComboBox(releases);
             releases.DropDownStyle = ComboBoxStyle.DropDownList;
             releases.FlatStyle = FlatStyle.Flat;
             releases.BackColor = UI.Bg;
@@ -298,9 +299,11 @@ namespace LegionGo2Installer
             status.SetBounds(15, 102, 550, 44);
             Controls.Add(status);
             download.Text = "Download";
-            download.BackColor = UI.Btn2;
-            download.ForeColor = UI.Fg;
+            download.BackColor = UI.Primary;
+            download.ForeColor = Color.White;
             download.FlatStyle = FlatStyle.Flat;
+            download.FlatAppearance.MouseOverBackColor = UI.PrimaryHover;
+            download.FlatAppearance.MouseDownBackColor = UI.PrimaryHover;
             download.SetBounds(400, 154, 165, 32);
             download.Click += async delegate { await DownloadAsync(); };
             Controls.Add(download);

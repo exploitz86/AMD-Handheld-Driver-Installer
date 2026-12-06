@@ -1,11 +1,9 @@
-# Legion Go AMD Driver Installer (GUI)
+# AMD Handheld Driver Installer (GUI)
 
-A small Windows GUI that installs the **official AMD Adrenalin driver** on Lenovo Legion handhelds
+A small Windows GUI that installs the **official AMD Adrenalin driver** on AMD handhelds
 and avoids the **Code 43** error caused by the GPU missing from the driver's `amdgcf.dat` allow-list.
 
 It wraps a PowerShell script (embedded in the exe) and shows progress and a live log.
-
-If this saved you a headache, you can [buy me a coffee via PayPal](https://www.paypal.me/omarrana652).
 
 ## Devices
 
@@ -23,16 +21,21 @@ The device is auto-detected (BIOS model + AMD GPU ID) and can be changed manuall
 2. Unpacks it and force-installs the matching driver entry on your GPU.
 3. Adds your GPU's DEV/REV to `amdgcf.dat` (backup is kept, `Revert` restores it).
 4. Optionally installs AMD Software (Adrenalin).
-5. Restart Windows.
+5. Optionally blocks windows driver updates, preventing windows to overwrite it.
+6. Restart Windows.
 
 No AMD files are included in this repository.
 
 ## Use
 
-1. Get `LegionGo2-Installer.exe` from [Releases](../../releases), or build it (below).
+1. Get `AMDHandheldDriverInstaller.exe` from [Releases](../../releases), or build it (below).
 2. Run it (needs administrator). Use **Browse** to select an installer you downloaded, or
    **AMD releases** to choose and save one of up to five recent full Windows 11 installers.
 3. Press **Install**, then restart.
+
+During an operation, the setup options are replaced by progress and the live log.
+After a successful driver operation, declining the restart prompt returns to the
+options. For other results, use **Back to options** to return.
 
 In full-install mode, **Force reinstall even if already installed** reinstalls the driver.
 AMD Settings and AMD DVR are skipped when their exact version is installed. DVR is also
@@ -40,7 +43,24 @@ checked for health (the `StartDVR` scheduled task and `AMDRSServ.exe`); if eithe
 missing, DVR is reinstalled automatically, with or without Force reinstall. A DVR
 reinstall may affect its settings.
 
-The Go 2 patch enables AMD hotkeys by setting `HotkeysDisabled` to `0`, even if they
+The **Exclude drivers from Windows Update (all devices)** option is checked by default and available
+for full install and patch-only. It sets the machine-wide DWORD values
+`HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\ExcludeWUDriversInQualityUpdate`
+to `1` and `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching\SearchOrderConfig`
+to `0`. It affects drivers for all devices, not just the GPU. Windows updates other than
+drivers are not intentionally disabled; these settings are not a guarantee against every
+driver installation or update mechanism. Managed policies or future Windows changes can
+override them. Unticking the option later does not undo an earlier change.
+
+The installer no longer saves the original Windows Update driver settings. After
+successfully reverting the driver patch, **Revert patch** also removes
+`ExcludeWUDriversInQualityUpdate` and sets `SearchOrderConfig` to `0`, even if they
+were configured elsewhere or the option was never selected; it does not restore their
+previous values. Removing the policy value does not guarantee Windows will offer driver updates.
+Any XML backup created by an earlier version is left untouched and is not used.
+The settings remain changed if an installation is cancelled or fails after they are set.
+
+The driver patch enables AMD hotkeys by setting `HotkeysDisabled` to `0`, even if they
 were previously disabled.
 
 The release list comes from AMD's RX 9070 XT current and previous driver pages, not an
@@ -69,7 +89,19 @@ No SDK needed, only Windows' built-in .NET Framework compiler:
 Build-And-Start-GUI.cmd
 ```
 
-CI builds the exe on every push (see `.github/workflows/build.yml`); tagging `v*` creates a release.
+The executable's File version and Product version are read from the four-part
+`assemblyIdentity` version in `app.manifest`. Update that value for a release;
+both build scripts stamp it into the executable's Windows version details.
+
+## Release
+
+Commit and push the changes, including `app.manifest` and `CHANGELOG.md`. In GitHub's
+**Actions** tab, run **Build and release** manually and select the branch to release.
+The workflow builds the selected commit, checks the executable version, creates a
+`v`-prefixed tag from the manifest (for example `v2.0.0.0`), and publishes the
+executable with a link to that tag's changelog. It fails instead of moving an existing
+tag. If publishing fails after tag creation, check the tag and release before retrying;
+the build is also available as a workflow artifact.
 
 ## Troubleshooting
 

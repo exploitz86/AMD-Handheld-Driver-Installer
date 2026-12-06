@@ -8,19 +8,30 @@ if not exist "%CSC%" (
   pause
   exit /b 1
 )
-echo Building LegionGo2-Installer.exe ...
-"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /out:LegionGo2-Installer.exe ^
+echo Building AMDHandheldDriverInstaller.exe ...
+set "VERSION_SOURCE=%TEMP%\AMDHandheldDriverInstaller.AssemblyInfo.%RANDOM%.cs"
+"%WINDIR%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Generate-AssemblyInfo.ps1" -ManifestPath "%~dp0app.manifest" -OutputPath "%VERSION_SOURCE%"
+if errorlevel 1 (
+  echo.
+  echo Could not generate executable version information.
+  pause
+  exit /b 1
+)
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /out:AMDHandheldDriverInstaller.exe ^
   /win32manifest:app.manifest /win32icon:app.ico ^
+  /resource:app.ico,AppIcon.ico ^
   /resource:Install-LegionGo2-From-Installer.ps1,Installer.ps1 ^
   /resource:PostbootVerifier.ps1,PostbootVerifier.ps1 ^
   /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll ^
-  Program.cs AmdReleasePicker.cs
-if errorlevel 1 (
+  Program.cs AmdReleasePicker.cs "%VERSION_SOURCE%"
+set "BUILD_ERROR=%ERRORLEVEL%"
+del /q "%VERSION_SOURCE%" >nul 2>nul
+if not "%BUILD_ERROR%"=="0" (
   echo.
   echo BUILD FAILED - copy the messages above and send them to me.
   pause
   exit /b 1
 )
 echo.
-echo Done: %~dp0LegionGo2-Installer.exe
+echo Done: %~dp0AMDHandheldDriverInstaller.exe
 pause

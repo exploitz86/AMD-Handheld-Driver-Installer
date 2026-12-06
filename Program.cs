@@ -14,7 +14,7 @@ using System.Threading;
 using Timer = System.Windows.Forms.Timer;
 using System.Windows.Forms;
 
-namespace LegionGo2Installer
+namespace AMDHandheldDriverInstaller
 {
     static class Program
     {
@@ -22,7 +22,7 @@ namespace LegionGo2Installer
         static void Main()
         {
             bool created;
-            using (Mutex m = new Mutex(true, "LegionGo2DriverInstaller.GUI", out created))
+            using (Mutex m = new Mutex(true, "AMDHandheldDriverInstaller.GUI", out created))
             {
                 if (!created) return;
 
@@ -38,7 +38,7 @@ namespace LegionGo2Installer
                 if (!admin)
                 {
                     MessageBox.Show("This tool needs administrator rights. Right-click the exe and choose \"Run as administrator\".",
-                        "Legion Go 2 Driver Installer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "AMD Handheld Driver Installer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
@@ -49,20 +49,107 @@ namespace LegionGo2Installer
 
     static class UI
     {
-        public static readonly Color Bg = Color.FromArgb(20, 20, 26);
-        public static readonly Color Card = Color.FromArgb(30, 30, 39);
-        public static readonly Color CardBorder = Color.FromArgb(46, 46, 58);
-        public static readonly Color Console = Color.FromArgb(14, 14, 19);
-        public static readonly Color Fg = Color.FromArgb(235, 235, 242);
-        public static readonly Color Muted = Color.FromArgb(150, 150, 166);
-        public static readonly Color Accent = Color.FromArgb(92, 140, 255);
-        public static readonly Color AccentHover = Color.FromArgb(120, 163, 255);
-        public static readonly Color Accent2 = Color.FromArgb(150, 92, 255);
+        public static readonly Color Bg = Color.FromArgb(20, 20, 20);
+        public static readonly Color Card = Color.FromArgb(30, 30, 30);
+        public static readonly Color CardBorder = Color.FromArgb(46, 46, 46);
+        public static readonly Color Console = Color.FromArgb(14, 14, 14);
+        public static readonly Color Fg = Color.FromArgb(235, 235, 235);
+        public static readonly Color Muted = Color.FromArgb(160, 160, 160);
+        public static readonly Color Accent = Color.FromArgb(240, 88, 88);
+        public static readonly Color Accent2 = Color.FromArgb(184, 32, 38);
+        public static readonly Color Primary = Color.FromArgb(184, 32, 38);
+        public static readonly Color PrimaryHover = Color.FromArgb(203, 48, 53);
         public static readonly Color Good = Color.FromArgb(61, 220, 132);
         public static readonly Color Warn = Color.FromArgb(255, 200, 87);
         public static readonly Color Bad = Color.FromArgb(255, 107, 107);
-        public static readonly Color Btn2 = Color.FromArgb(48, 48, 62);
-        public static readonly Color Btn2Hover = Color.FromArgb(64, 64, 82);
+        public static readonly Color Btn2 = Color.FromArgb(48, 48, 48);
+        public static readonly Color Btn2Hover = Color.FromArgb(64, 64, 64);
+
+        public static void ConfigureComboBox(ComboBox combo)
+        {
+            combo.DrawMode = DrawMode.OwnerDrawFixed;
+            combo.DrawItem += delegate(object sender, DrawItemEventArgs e)
+            {
+                bool selected = combo.Enabled && (e.State & DrawItemState.Selected) != 0;
+                bool highContrast = SystemInformation.HighContrast;
+                Color background = highContrast
+                    ? (selected ? SystemColors.Highlight : SystemColors.Window)
+                    : (selected ? Primary : combo.BackColor);
+                Color foreground = highContrast
+                    ? (!combo.Enabled ? SystemColors.GrayText : selected ? SystemColors.HighlightText : SystemColors.WindowText)
+                    : (!combo.Enabled ? Muted : selected ? Color.White : combo.ForeColor);
+                using (SolidBrush brush = new SolidBrush(background)) e.Graphics.FillRectangle(brush, e.Bounds);
+                if (e.Index >= 0 && e.Index < combo.Items.Count)
+                {
+                    Rectangle textBounds = e.Bounds;
+                    textBounds.Inflate(-4, 0);
+                    TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), e.Font ?? combo.Font,
+                        textBounds, foreground, TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                }
+                e.DrawFocusRectangle();
+            };
+        }
+
+        public static int ChoiceGlyphSize(Font font)
+        {
+            return Math.Max(13, (int)Math.Round(font.Height * 0.85));
+        }
+
+        public static Size ChoicePreferredSize(Control control)
+        {
+            Size text = TextRenderer.MeasureText(control.Text, control.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            int glyph = ChoiceGlyphSize(control.Font);
+            return new Size(glyph + 6 + text.Width, Math.Max(glyph, text.Height) + 2);
+        }
+
+        public static void DrawChoice(Control control, PaintEventArgs e, bool radio, CheckState state, bool showFocus)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(control.BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int size = Math.Min(ChoiceGlyphSize(control.Font), control.ClientSize.Height - 2);
+            if (size <= 2) return;
+            Rectangle glyph = new Rectangle(1, (control.ClientSize.Height - size) / 2, size - 1, size - 1);
+            bool selected = state != CheckState.Unchecked;
+            Color border = control.Enabled && selected ? Primary : Muted;
+            using (SolidBrush fill = new SolidBrush(control.Enabled && selected ? Primary : Bg))
+            using (Pen outline = new Pen(border))
+            {
+                if (radio) { g.FillEllipse(fill, glyph); g.DrawEllipse(outline, glyph); }
+                else { g.FillRectangle(fill, glyph); g.DrawRectangle(outline, glyph); }
+            }
+            if (selected)
+            {
+                Color mark = control.Enabled ? Color.White : Muted;
+                if (radio)
+                {
+                    int inset = Math.Max(3, size / 3);
+                    Rectangle dot = Rectangle.Inflate(glyph, -inset, -inset);
+                    using (SolidBrush brush = new SolidBrush(mark)) g.FillEllipse(brush, dot);
+                }
+                else if (state == CheckState.Indeterminate)
+                {
+                    using (Pen pen = new Pen(mark, Math.Max(1f, size / 8f)))
+                        g.DrawLine(pen, glyph.Left + size / 4, glyph.Top + size / 2, glyph.Right - size / 4, glyph.Top + size / 2);
+                }
+                else
+                {
+                    using (Pen pen = new Pen(mark, Math.Max(1.5f, size / 8f)))
+                        g.DrawLines(pen, new Point[] {
+                            new Point(glyph.Left + size / 4, glyph.Top + size / 2),
+                            new Point(glyph.Left + size * 2 / 5, glyph.Bottom - size / 4),
+                            new Point(glyph.Right - size / 5, glyph.Top + size / 4) });
+                }
+            }
+            Rectangle textBounds = new Rectangle(glyph.Right + 6, 0,
+                Math.Max(0, control.ClientSize.Width - glyph.Right - 6), control.ClientSize.Height);
+            TextRenderer.DrawText(g, control.Text, control.Font, textBounds, control.Enabled ? control.ForeColor : Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            if (showFocus && textBounds.Width > 0) ControlPaint.DrawFocusRectangle(g, textBounds, control.ForeColor, control.BackColor);
+        }
 
         public static GraphicsPath Round(Rectangle r, int radius)
         {
@@ -75,6 +162,49 @@ namespace LegionGo2Installer
             p.CloseFigure();
             return p;
         }
+    }
+
+    class ThemedCheckBox : CheckBox
+    {
+        public ThemedCheckBox()
+        {
+            if (!SystemInformation.HighContrast) SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            return SystemInformation.HighContrast ? base.GetPreferredSize(proposedSize) : UI.ChoicePreferredSize(this);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (SystemInformation.HighContrast) base.OnPaint(e);
+            else UI.DrawChoice(this, e, false, CheckState, Focused && ShowFocusCues);
+        }
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnCheckStateChanged(EventArgs e) { base.OnCheckStateChanged(e); Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    }
+
+    class ThemedRadioButton : RadioButton
+    {
+        public ThemedRadioButton()
+        {
+            if (!SystemInformation.HighContrast) SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            return SystemInformation.HighContrast ? base.GetPreferredSize(proposedSize) : UI.ChoicePreferredSize(this);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (SystemInformation.HighContrast) base.OnPaint(e);
+            else UI.DrawChoice(this, e, true, Checked ? CheckState.Checked : CheckState.Unchecked, Focused && ShowFocusCues);
+        }
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     }
 
     // Rounded panel used for the "cards".
@@ -232,7 +362,7 @@ namespace LegionGo2Installer
             Rectangle track = new Rectangle(0, 0, Width - 1, Height - 1);
             int rad = Height / 2;
             using (GraphicsPath tp = UI.Round(track, rad))
-            using (SolidBrush tb = new SolidBrush(Color.FromArgb(44, 44, 56)))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(44, 44, 44)))
             {
                 g.FillPath(tb, tp);
             }
@@ -289,12 +419,13 @@ namespace LegionGo2Installer
         Button btnBrowse, btnReleases, btnRun, btnCancel, btnLog;
         Label lblHint, lblModeInfo, lblStep, lblTime, lblDevHint, lblDevCap;
         RadioButton rbFull, rbSoft, rbPatch, rbRevert;
-        CheckBox chkSoft, chkForce;
+        CheckBox chkSoft, chkForce, chkBlockDriverUpdates;
         ComboBox cmbDevice;
         Card cardDev;
         SlimProgress bar;
         RichTextBox log;
-        Card cardSrc, cardMode;
+        Card cardSrc, cardMode, logCard;
+        TableLayoutPanel main, prog;
         Timer clock;
 
         // ---- state ----
@@ -303,7 +434,13 @@ namespace LegionGo2Installer
         bool cancelled;
         bool sawError;
         bool sawDone;
+        bool progressView;
         int progressValue;
+        float layoutScaleY = 1f;
+        float layoutScaleX = 1f;
+        float[] setupRowHeights;
+        float progressRowHeight;
+        int bodyMinWidth;
         DateTime started;
         string tempDir;
         Mode runMode;
@@ -315,7 +452,7 @@ namespace LegionGo2Installer
         public MainForm()
         {
             AutoScaleMode = AutoScaleMode.None;
-            Text = "Legion Go 2 Driver Installer";
+            Text = "AMD Handheld Driver Installer";
             Font = new Font("Segoe UI", 9.5f);
             BackColor = UI.Bg;
             ForeColor = UI.Fg;
@@ -333,7 +470,7 @@ namespace LegionGo2Installer
             AutoDetectInstaller();
             DetectDevice();
             UpdateUi();
-            AppendLog("Ready. Pick the official AMD Adrenalin installer and press Install.", UI.Muted);
+            AppendLog("Ready. Select an option and press Install.", UI.Muted);
             if (AppendLogDeferred.Length > 0) AppendLog(AppendLogDeferred, UI.Muted);
             AppendLog("Everything the installer does is shown here. Full log: " + LogPath, UI.Muted);
         }
@@ -341,8 +478,12 @@ namespace LegionGo2Installer
         internal void ScaleForDpi(SizeF scale)
         {
             if (scale.Width != 1f || scale.Height != 1f) Scale(scale);
-            body.AutoScrollMinSize = new Size((int)Math.Ceiling(700 * scale.Width),
-                (int)Math.Ceiling(700 * scale.Height));
+            layoutScaleX *= scale.Width;
+            layoutScaleY *= scale.Height;
+            bodyMinWidth = (int)Math.Ceiling(700 * layoutScaleX);
+            setupRowHeights = new float[] { main.RowStyles[0].Height, main.RowStyles[1].Height, main.RowStyles[2].Height };
+            progressRowHeight = 60f * layoutScaleY;
+            SetProgressView(false);
         }
 
         internal void FitToWorkingArea(Rectangle area)
@@ -411,13 +552,13 @@ namespace LegionGo2Installer
             body.AutoScroll = true;
             body.BackColor = UI.Bg;
 
-            TableLayoutPanel main = MakeGrid();
+            main = MakeGrid();
             main.ColumnCount = 1;
             main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             main.RowCount = 5;
             main.RowStyles.Add(new RowStyle(SizeType.Absolute, 124f));
             main.RowStyles.Add(new RowStyle(SizeType.Absolute, 130f));
-            main.RowStyles.Add(new RowStyle(SizeType.Absolute, 200f));
+            main.RowStyles.Add(new RowStyle(SizeType.Absolute, 234f));
             main.RowStyles.Add(new RowStyle(SizeType.Absolute, 60f));
             main.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -439,9 +580,10 @@ namespace LegionGo2Installer
             dv.Controls.Add(lblDevCap, 0, 0);
 
             cmbDevice = new ComboBox();
+            UI.ConfigureComboBox(cmbDevice);
             cmbDevice.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbDevice.FlatStyle = FlatStyle.Flat;
-            cmbDevice.BackColor = Color.FromArgb(20, 20, 26);
+            cmbDevice.BackColor = UI.Bg;
             cmbDevice.ForeColor = UI.Fg;
             cmbDevice.Font = new Font("Segoe UI", 10.5f);
             cmbDevice.Width = 380;
@@ -481,7 +623,7 @@ namespace LegionGo2Installer
 
             txtPath = new TextBox();
             txtPath.BorderStyle = BorderStyle.FixedSingle;
-            txtPath.BackColor = Color.FromArgb(20, 20, 26);
+            txtPath.BackColor = UI.Bg;
             txtPath.ForeColor = UI.Fg;
             txtPath.Font = new Font("Segoe UI", 10.5f);
             txtPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
@@ -520,10 +662,11 @@ namespace LegionGo2Installer
             md.ColumnCount = 2;
             md.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
             md.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            md.RowCount = 5;
+            md.RowCount = 6;
             md.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
             md.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
             md.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+            md.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
             md.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
             md.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -531,10 +674,10 @@ namespace LegionGo2Installer
             md.Controls.Add(capMode, 0, 0);
             md.SetColumnSpan(capMode, 2);
 
-            rbFull = MakeRadio("Full install  (driver + Go 2 patch + AMD Software)");
+            rbFull = MakeRadio("Driver install  (driver + patch)");
             rbSoft = MakeRadio("AMD Software only  (use after the restart)");
             rbPatch = MakeRadio("Patch only  (driver already installed by hand)");
-            rbRevert = MakeRadio("Revert the Go 2 patch");
+            rbRevert = MakeRadio("Revert driver patch and Windows updates");
             rbFull.Checked = true;
             md.Controls.Add(rbFull, 0, 1);
             md.Controls.Add(rbSoft, 1, 1);
@@ -548,16 +691,21 @@ namespace LegionGo2Installer
             md.Controls.Add(chkSoft, 0, 3);
             md.Controls.Add(chkForce, 1, 3);
 
+            chkBlockDriverUpdates = MakeCheck("Block Windows Driver updates");
+            chkBlockDriverUpdates.Checked = true;
+            md.Controls.Add(chkBlockDriverUpdates, 0, 4);
+            md.SetColumnSpan(chkBlockDriverUpdates, 2);
+
             lblModeInfo = MakeLabel("", new Font("Segoe UI", 9f), UI.Muted);
             lblModeInfo.TextAlign = ContentAlignment.TopLeft;
-            md.Controls.Add(lblModeInfo, 0, 4);
+            md.Controls.Add(lblModeInfo, 0, 5);
             md.SetColumnSpan(lblModeInfo, 2);
 
             cardMode.Controls.Add(md);
             main.Controls.Add(cardMode, 0, 2);
 
             // ----- progress -----
-            TableLayoutPanel prog = MakeGrid();
+            prog = MakeGrid();
             prog.Margin = new Padding(4, 0, 4, 10);
             prog.ColumnCount = 2;
             prog.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -583,7 +731,7 @@ namespace LegionGo2Installer
             main.Controls.Add(prog, 0, 3);
 
             // ----- log -----
-            Card logCard = new Card();
+            logCard = new Card();
             logCard.Dock = DockStyle.Fill;
             logCard.BackColor = UI.Console;
             logCard.Padding = new Padding(14, 12, 10, 10);
@@ -624,7 +772,7 @@ namespace LegionGo2Installer
             flow.Padding = new Padding(24, 15, 24, 0);
             flow.BackColor = UI.Bg;
 
-            btnRun = MakeButton("Install", UI.Accent, UI.AccentHover, 170);
+            btnRun = MakeButton("Install", UI.Primary, UI.PrimaryHover, 170);
             btnRun.Margin = new Padding(10, 0, 0, 0);
             btnCancel = MakeButton("Cancel", UI.Btn2, UI.Btn2Hover, 110);
             btnCancel.Margin = new Padding(10, 0, 0, 0);
@@ -638,7 +786,7 @@ namespace LegionGo2Installer
             // ---------- header ----------
             header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = 100;
+            header.Height = 152;
             header.BackColor = UI.Bg;
             header.Paint += PaintHeader;
 
@@ -659,7 +807,7 @@ namespace LegionGo2Installer
 
         RadioButton MakeRadio(string text)
         {
-            RadioButton r = new RadioButton();
+            RadioButton r = new ThemedRadioButton();
             r.Text = text;
             r.AutoSize = true;
             r.ForeColor = UI.Fg;
@@ -671,7 +819,7 @@ namespace LegionGo2Installer
 
         CheckBox MakeCheck(string text)
         {
-            CheckBox c = new CheckBox();
+            CheckBox c = new ThemedCheckBox();
             c.Text = text;
             c.AutoSize = true;
             c.ForeColor = UI.Fg;
@@ -687,33 +835,71 @@ namespace LegionGo2Installer
             chip.Location = new Point(header.ClientSize.Width - chip.Width - 28, (header.ClientSize.Height - chip.Height) / 2);
         }
 
+        void DrawHeaderIcon(Graphics g, Rectangle bounds)
+        {
+            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream("AppIcon.ico"))
+            {
+                if (stream == null) throw new InvalidOperationException("The embedded application icon is missing.");
+                using (BinaryReader reader = new BinaryReader(stream))
+                {
+                    if (reader.ReadUInt16() != 0 || reader.ReadUInt16() != 1)
+                        throw new InvalidDataException("The embedded application icon is invalid.");
+                    int count = reader.ReadUInt16();
+                    int selectedSize = 0;
+                    uint selectedOffset = 0, selectedLength = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int width = reader.ReadByte();
+                        int height = reader.ReadByte();
+                        if (width == 0) width = 256;
+                        if (height == 0) height = 256;
+                        reader.ReadBytes(6);
+                        uint length = reader.ReadUInt32();
+                        uint offset = reader.ReadUInt32();
+                        int size = Math.Min(width, height);
+                        bool better = selectedSize == 0 ||
+                            (size > bounds.Width && (selectedSize <= bounds.Width || size < selectedSize)) ||
+                            (selectedSize <= bounds.Width && size > selectedSize);
+                        if (better) { selectedSize = size; selectedOffset = offset; selectedLength = length; }
+                    }
+                    if (selectedSize == 0 || selectedLength < 2 || selectedOffset + (long)selectedLength > stream.Length)
+                        throw new InvalidDataException("The embedded application icon has an invalid frame.");
+                    stream.Position = selectedOffset;
+                    bool png = reader.ReadByte() == 0x89 && reader.ReadByte() == 0x50;
+                    stream.Position = png ? selectedOffset : 0;
+                    if (png)
+                    {
+                        using (MemoryStream frame = new MemoryStream(reader.ReadBytes(checked((int)selectedLength))))
+                        using (Image image = Image.FromStream(frame))
+                            g.DrawImage(image, bounds);
+                    }
+                    else
+                    {
+                        using (Icon icon = new Icon(stream, new Size(selectedSize, selectedSize)))
+                            g.DrawIcon(icon, bounds);
+                    }
+                }
+            }
+        }
+
         void PaintHeader(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float s = g.DpiX / 96f;
-            int bx = (int)(24 * s), by = (int)(24 * s), bs = (int)(52 * s);
+            int bx = (int)(24 * s), by = (int)(12 * s), bs = (int)(128 * s);
             Rectangle badge = new Rectangle(bx, by, bs, bs);
-            using (GraphicsPath p = UI.Round(badge, (int)(14 * s)))
-            using (LinearGradientBrush lb = new LinearGradientBrush(badge, UI.Accent, UI.Accent2, LinearGradientMode.ForwardDiagonal))
-            {
-                g.FillPath(lb, p);
-            }
-            using (Font bf = new Font("Segoe UI Semibold", 15f))
-            {
-                TextRenderer.DrawText(g, "G2", bf, badge, Color.White,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            }
+            DrawHeaderIcon(g, badge);
             int tx = bx + bs + (int)(18 * s);
             using (Font tf = new Font("Segoe UI Semibold", 17f))
             {
-                TextRenderer.DrawText(g, "Legion Go 2 Driver Installer", tf, new Point(tx, (int)(22 * s)), UI.Fg,
+                TextRenderer.DrawText(g, "AMD Handheld Driver Installer", tf, new Point(tx, (int)(48 * s)), UI.Fg,
                     TextFormatFlags.NoPadding);
             }
             using (Font sf = new Font("Segoe UI", 9.5f))
             {
-                TextRenderer.DrawText(g, "Official AMD Adrenalin driver  \u00B7  Go 2 patch  \u00B7  AMD Software", sf,
-                    new Point(tx, (int)(56 * s)), UI.Muted, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, "Official AMD Adrenalin driver  \u00B7  driver patch  \u00B7  AMD Software", sf,
+                    new Point(tx, (int)(82 * s)), UI.Muted, TextFormatFlags.NoPadding);
             }
         }
 
@@ -728,7 +914,14 @@ namespace LegionGo2Installer
                     if (picker.ShowDialog(this) == DialogResult.OK)
                         txtPath.Text = picker.DownloadedFile;
             };
-            btnRun.Click += delegate { StartRun(); };
+            btnRun.Click += delegate
+            {
+                if (progressView)
+                {
+                    if (!running) { SetProgressView(false); UpdateUi(); }
+                }
+                else StartRun();
+            };
             btnCancel.Click += delegate { CancelRun(); };
             btnLog.Click += delegate { OpenLog(); };
 
@@ -948,6 +1141,23 @@ namespace LegionGo2Installer
             return Mode.Full;
         }
 
+        void SetProgressView(bool showProgress)
+        {
+            progressView = showProgress;
+            main.SuspendLayout();
+            cardDev.Visible = cardSrc.Visible = cardMode.Visible = !showProgress;
+            prog.Visible = logCard.Visible = showProgress;
+            for (int i = 0; i < 3; i++)
+                main.RowStyles[i].Height = showProgress ? 0f : setupRowHeights[i];
+            main.RowStyles[3].Height = showProgress ? progressRowHeight : 0f;
+            main.RowStyles[4].SizeType = showProgress ? SizeType.Percent : SizeType.Absolute;
+            main.RowStyles[4].Height = showProgress ? 100f : 0f;
+            body.AutoScrollMinSize = new Size(bodyMinWidth,
+                (int)Math.Ceiling((showProgress ? 220 : 500) * layoutScaleY));
+            body.AutoScrollPosition = Point.Empty;
+            main.ResumeLayout(true);
+        }
+
         void UpdateUi()
         {
             bool go2 = IsGo2();
@@ -956,13 +1166,14 @@ namespace LegionGo2Installer
 
             cmbDevice.Enabled = idle;
             lblDevHint.Text = go2
-                ? "Installs the official AMD driver and applies the Go 2 patch."
+                ? "Installs the official AMD driver and applies the driver patch."
                 : "Installs the official AMD driver and adds your GPU to its allow-list (amdgcf.dat) to avoid Code 43. Experimental.";
             lblDevHint.ForeColor = go2 ? UI.Muted : UI.Warn;
             rbFull.Enabled = rbSoft.Enabled = idle;
             rbPatch.Enabled = rbRevert.Enabled = idle;
             chkSoft.Enabled = idle && m == Mode.Full;
             chkForce.Enabled = idle && m == Mode.Full;
+            chkBlockDriverUpdates.Enabled = idle && (m == Mode.Full || m == Mode.PatchOnly);
             btnBrowse.Enabled = idle && NeedsInstaller();
             btnReleases.Enabled = idle && NeedsInstaller();
             txtPath.ReadOnly = !(idle && NeedsInstaller());
@@ -970,7 +1181,7 @@ namespace LegionGo2Installer
 
             btnRun.Enabled = idle;
             btnCancel.Enabled = running;
-            btnRun.BackColor = idle ? UI.Accent : Color.FromArgb(52, 62, 94);
+            btnRun.BackColor = idle ? UI.Primary : Color.FromArgb(72, 48, 48);
             btnCancel.BackColor = running ? Color.FromArgb(120, 48, 52) : UI.Btn2;
             btnCancel.FlatAppearance.MouseOverBackColor = running ? Color.FromArgb(150, 58, 62) : UI.Btn2Hover;
 
@@ -979,7 +1190,7 @@ namespace LegionGo2Installer
                 case Mode.Full:
                     btnRun.Text = "Install";
                     lblModeInfo.Text = go2
-                        ? "Verifies the installer's AMD signature, force-installs the official driver on the Legion Go 2 GPU, applies the Go 2 patch and registry settings, then installs AMD Software. Restart when it finishes."
+                        ? "Verifies the installer's AMD signature, force-installs the official driver on the Legion Go 2 GPU, applies the driver patch and registry settings, then installs AMD Software. Restart when it finishes."
                         : "Verifies the installer's AMD signature, force-installs the official driver on the detected AMD GPU, adds that GPU to the driver's amdgcf.dat allow-list (fixes Code 43), then installs AMD Software. Restart when it finishes.";
                     break;
                 case Mode.SoftwareOnly:
@@ -992,10 +1203,11 @@ namespace LegionGo2Installer
                     break;
                 default:
                     btnRun.Text = "Revert patch";
-                    lblModeInfo.Text = "Restores the original amdgcf.dat and removes the registry values this tool added. Restart Windows afterwards.";
+                    lblModeInfo.Text = "Reverts the driver patch and resets Windows Update driver settings for all devices. Restart Windows afterwards.";
                     break;
             }
 
+            if (progressView) btnRun.Text = "Back to options";
             if (idle) ValidatePathHint(false);
         }
 
@@ -1122,7 +1334,9 @@ namespace LegionGo2Installer
             else if (m == Mode.PatchOnly)
                 warn = "This patches the AMD driver that is currently installed on the GPU.\n\nContinue?";
             else if (m == Mode.Revert)
-                warn = "This restores the original amdgcf.dat and removes the registry values added by this tool.\n\nContinue?";
+                warn = "This reverts the driver patch. It also removes ExcludeWUDriversInQualityUpdate and sets SearchOrderConfig to 0 for all devices, even if those settings were previously configured elsewhere. Previous values will not be restored.\n\nContinue?";
+            if ((m == Mode.Full || m == Mode.PatchOnly) && chkBlockDriverUpdates.Checked)
+                warn = warn.Replace("\n\nContinue?", "\n\nThis also changes Windows Update driver settings for all devices. Revert patch resets these settings, but does not restore their previous values.\n\nContinue?");
             if (warn != null && MessageBox.Show(this, warn, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
 
@@ -1167,7 +1381,10 @@ namespace LegionGo2Installer
                     break;
             }
             if (m == Mode.Full || m == Mode.PatchOnly)
+            {
+                if (chkBlockDriverUpdates.Checked) args.Append(" -ExcludeWindowsUpdateDrivers");
                 args.Append(" -PostbootStatePath ").Append(Quote(Path.Combine(tempDir, "postboot.json")));
+            }
             args.Append(" -NoRestartPrompt");
 
             ProcessStartInfo psi = new ProcessStartInfo();
@@ -1181,6 +1398,7 @@ namespace LegionGo2Installer
 
             log.Clear();
             AppendLog("--- " + btnRun.Text + " started " + DateTime.Now.ToString("HH:mm:ss") + " ---", UI.Accent);
+            SetProgressView(true);
 
             proc = new Process();
             proc.StartInfo = psi;
@@ -1197,8 +1415,13 @@ namespace LegionGo2Installer
             catch (Exception ex)
             {
                 AppendLog("Could not start PowerShell: " + ex.Message, UI.Bad);
+                chip.SetState("Failed", UI.Bad);
+                lblStep.Text = "Could not start PowerShell - see the log";
+                bar.Reset();
+                bar.FillColor = UI.Bad;
                 CleanupTemp();
                 proc = null;
+                UpdateUi();
                 return;
             }
 
@@ -1305,14 +1528,20 @@ namespace LegionGo2Installer
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 10 /c \"Restarting to finish the Legion Go 2 driver install\"")
+                        Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 10 /c \"Restarting to finish the driver install\"")
                         {
                             CreateNoWindow = true,
                             UseShellExecute = false
                         });
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        AppendLog("Could not schedule the restart: " + ex.Message, UI.Bad);
+                        MessageBox.Show(this, "Could not schedule the restart. Restart Windows manually.\n\n" + ex.Message,
+                            Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
                 }
+                else { SetProgressView(false); UpdateUi(); }
             }
         }
 
@@ -1376,8 +1605,8 @@ namespace LegionGo2Installer
             else if (t.StartsWith("Staging the official", StringComparison.OrdinalIgnoreCase)) Step(46, "Adding the driver to the Windows driver store", true);
             else if (t.StartsWith("Installing driver entry", StringComparison.OrdinalIgnoreCase)) Step(56, "Installing the driver on the GPU (screen may flicker)", true);
             else if (Has(t, "[OK] Driver")) Step(66, "Driver installed", true);
-            else if (t.StartsWith("Driver package:", StringComparison.OrdinalIgnoreCase)) Step(70, "Applying the Go 2 patch", true);
-            else if (Has(t, "amdgcf.dat") && (Has(t, "[OK]") || Has(t, "[SKIP]"))) Step(78, "Go 2 patch applied", true);
+            else if (t.StartsWith("Driver package:", StringComparison.OrdinalIgnoreCase)) Step(70, "Applying the driver patch", true);
+            else if (Has(t, "amdgcf.dat") && (Has(t, "[OK]") || Has(t, "[SKIP]"))) Step(78, "Driver patch applied", true);
             else if (Has(t, "registry values written")) Step(84, "Registry settings written", true);
             else if (t.StartsWith("Extracting AMD Software", StringComparison.OrdinalIgnoreCase)) Step(87, "Unpacking AMD Software", true);
             else if (t.StartsWith("Stopping AMD Software", StringComparison.OrdinalIgnoreCase)) Step(90, "Cleaning up older AMD Software", true);

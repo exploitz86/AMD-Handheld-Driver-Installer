@@ -7,7 +7,7 @@ and registry settings applied. No Test Signing, no re-signing, AMD's signed file
   .\Install-LegionGo2-From-Installer.ps1 -Installer "C:\Users\you\Downloads\whql-amd-software-adrenalin-edition-XX.exe"
   .\Install-LegionGo2-From-Installer.ps1 -ExtractedFolder "D:\extract\Packages\Drivers\Display\WT6A_INF"
   .\Install-LegionGo2-From-Installer.ps1 -SkipBind       (driver already force-installed by hand; just patch it)
-  .\Install-LegionGo2-From-Installer.ps1 -Revert         (undo the DAT patch and registry values)
+  .\Install-LegionGo2-From-Installer.ps1 -Revert         (undo the DAT patch and reset Windows Update driver settings)
 
 Steps: verify the installer is validly AMD-signed -> extract with 7-Zip -> force-install the official INF on the
 GPU (same as Device Manager > Have Disk) -> patch amdgcf.dat from the installed copy -> write registry values
@@ -15,6 +15,7 @@ GPU (same as Device Manager > Have Disk) -> patch amdgcf.dat from the installed 
 payloads the package's Stage 3 uses) -> offer a restart.
   -NoSoftware     skip the Adrenalin step          -SoftwareOnly   only the Adrenalin step (e.g. after the restart)
   -ForceReinstall reinstall the driver even when already installed (AMD DVR is reinstalled only if registered but broken)
+  -ExcludeWindowsUpdateDrivers configure Windows Update driver settings for all devices (opt-in)
 Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if something fails)
 #>
 [CmdletBinding()]param(
@@ -27,6 +28,7 @@ Log: C:\ProgramData\AMDHandheldDriverInstaller\last-run.log   (send me this if s
     [switch]$NoRestartPrompt,
     [switch]$KeepExtract,
     [switch]$ForceReinstall,
+    [switch]$ExcludeWindowsUpdateDrivers,
     [switch]$Revert,
     [string]$PostbootStatePath='',
     [string]$HwPrefix='PCI\VEN_1002&DEV_150E&SUBSYS_381C17AA&REV_C5',
@@ -784,7 +786,6 @@ function Undo-Go2Fixes([string]$Id){
         Say '[OK] Added registry values removed.' 'Green'
     }
     if(Test-Path -LiteralPath $regBackup){& reg.exe import $regBackup | Out-Null;Say '[OK] Driver key backup re-imported.' 'Green'}
-    Say 'Reverted. Restart Windows.' 'Green'
 }
 
 function Ensure-SevenZip{
@@ -877,6 +878,35 @@ function Stop-AmdRuntime{
     Stop-Process -Name 'RadeonSoftware','cncmd','AMDRSSrcExt','PresentMon-x64','AMDRSServ','amdow','RSServCmd' -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
 }
+function Set-DriverUpdateProtection($RegistryRoot,[switch]$RevertSettings){
+    $policy='SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    $search='SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching'
+    if($RevertSettings){
+        $key=$RegistryRoot.OpenSubKey($policy,$true)
+        if($null -ne $key){
+            try{$key.DeleteValue('ExcludeWUDriversInQualityUpdate',$false)}
+            finally{$key.Dispose()}
+        }
+        Say '[OK] ExcludeWUDriversInQualityUpdate removed (if present).'
+    }else{
+        $key=$RegistryRoot.CreateSubKey($policy)
+        if($null -eq $key){throw "Could not open registry key $policy for writing."}
+        try{$key.SetValue('ExcludeWUDriversInQualityUpdate',1,[Microsoft.Win32.RegistryValueKind]::DWord)}
+        finally{$key.Dispose()}
+        Say '[OK] ExcludeWUDriversInQualityUpdate set to 1.'
+    }
+    $key=$RegistryRoot.CreateSubKey($search)
+    if($null -eq $key){throw "Could not open registry key $search for writing."}
+    try{$key.SetValue('SearchOrderConfig',0,[Microsoft.Win32.RegistryValueKind]::DWord)}
+    finally{$key.Dispose()}
+    Say '[OK] SearchOrderConfig set to 0.'
+}
+function Undo-DriverPatch([string]$Id,$RegistryRoot){
+    Undo-Go2Fixes $Id
+    Say 'Resetting Windows Update driver settings for all devices...' 'Cyan'
+    Set-DriverUpdateProtection $RegistryRoot -RevertSettings
+    Say 'Reverted. Restart Windows.' 'Green'
+}
 function Get-DvrProblems{
     $p=@()
     if($null -eq (Get-ScheduledTask -TaskName 'StartDVR' -ErrorAction SilentlyContinue)){$p+='scheduled task StartDVR is missing'}
@@ -954,14 +984,19 @@ $tempExtract=''
 New-Item -ItemType Directory -Path $Backup -Force|Out-Null
 try{Start-Transcript -Path (Join-Path $Backup 'last-run.log') -Force|Out-Null}catch{}
 try{
+    if($ExcludeWindowsUpdateDrivers -and ($SoftwareOnly -or $Revert)){throw '-ExcludeWindowsUpdateDrivers is only supported for full install or patch-only operations.'}
     if(-not('Amd2692DatClosure' -as [type])){Add-Type -TypeDefinition $datSource -Language CSharp}
     if(-not('Go2Bind' -as [type])){Add-Type -TypeDefinition $bindSource -Language CSharp}
     $id=Get-Go2Gpu
     Say "GPU: $id" 'Cyan'
-    if($Revert){Undo-Go2Fixes $id;return}
+    if($Revert){Undo-DriverPatch $id ([Microsoft.Win32.Registry]::LocalMachine);return}
     $wantSoftware=(-not $NoSoftware)
     $wt=''
     if((-not $SkipBind) -or $SoftwareOnly -or ($wantSoftware -and ($Installer -ne '' -or $ExtractedFolder -ne ''))){$wt=Resolve-Source}
+    if($ExcludeWindowsUpdateDrivers -and -not $SoftwareOnly){
+        Say 'Configuring Windows Update driver settings for all devices...' 'Cyan'
+        Set-DriverUpdateProtection ([Microsoft.Win32.Registry]::LocalMachine)
+    }
     if((-not $SkipBind) -and (-not $SoftwareOnly)){
         $infFile=@(Get-ChildItem -LiteralPath $wt -File|Where-Object{$_.Name -match '^u\d+\.inf$'})[0]
         if(-not(Test-Path -LiteralPath (Join-Path $wt ([IO.Path]::GetFileNameWithoutExtension($infFile.Name)+'.cat')) -PathType Leaf)){throw 'The official catalog (.cat) is missing next to the INF.'}

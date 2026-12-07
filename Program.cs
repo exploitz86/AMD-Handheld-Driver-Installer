@@ -433,7 +433,6 @@ namespace AMDHandheldDriverInstaller
         bool running;
         bool cancelled;
         bool sawError;
-        bool sawDone;
         bool progressView;
         int progressValue;
         float layoutScaleY = 1f;
@@ -1285,9 +1284,9 @@ namespace AMDHandheldDriverInstaller
 
         string ExtractScript()
         {
-            string dir = Path.Combine(Path.GetTempPath(), "LegionGo2-GUI-" + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(Path.GetTempPath(), "HandheldInstaller-GUI-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, "Install-LegionGo2-From-Installer.ps1");
+            string path = Path.Combine(dir, "Driver-Installer.ps1");
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Installer.ps1"))
             {
                 if (s == null) throw new InvalidOperationException("The embedded installer script is missing from this exe.");
@@ -1428,7 +1427,6 @@ namespace AMDHandheldDriverInstaller
             running = true;
             cancelled = false;
             sawError = false;
-            sawDone = false;
             progressValue = 0;
             runMode = m;
             started = DateTime.Now;
@@ -1614,7 +1612,6 @@ namespace AMDHandheldDriverInstaller
             else if (t.StartsWith("Installing AMD-DVR", StringComparison.OrdinalIgnoreCase)) Step(96, "Installing AMD DVR", true);
             else if (t.StartsWith("Done.", StringComparison.OrdinalIgnoreCase) || t.StartsWith("Reverted", StringComparison.OrdinalIgnoreCase))
             {
-                sawDone = true;
                 Step(99, "Finishing up", false);
             }
         }

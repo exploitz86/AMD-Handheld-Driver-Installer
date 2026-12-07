@@ -20,7 +20,7 @@ if errorlevel 1 (
 "%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /out:AMDHandheldDriverInstaller.exe ^
   /win32manifest:app.manifest /win32icon:app.ico ^
   /resource:app.ico,AppIcon.ico ^
-  /resource:Install-LegionGo2-From-Installer.ps1,Installer.ps1 ^
+  /resource:Driver-Installer.ps1,Installer.ps1 ^
   /resource:PostbootVerifier.ps1,PostbootVerifier.ps1 ^
   /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll ^
   Program.cs AmdReleasePicker.cs "%VERSION_SOURCE%"

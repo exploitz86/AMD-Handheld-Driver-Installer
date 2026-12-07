@@ -1,5 +1,9 @@
 This fork is based on [`omarrana/Legion-go-Amd-Drivers-installer`](https://github.com/omarrana/Legion-go-Amd-Drivers-installer), compared with its `upstream/main` at `63a9fdf` (`Create main.yml`). The upstream driver installation and patch/revert workflow is retained; the changes below describe additions and modifications in this fork.
 
+# Unreleased
+
+- Added opt-in installation of application updates from the latest GitHub release, with a startup check, SHA-256 verification and temporary recovery of the previous executable.
+
 # Changes compared with upstream in version 2.0.0.0
 
 ## Driver acquisition

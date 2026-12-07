@@ -18,6 +18,18 @@ known exact device, subsystem, and revision ID. Other variants, including Go S Z
 require manual selection. If detection fails or is uncertain, select the device yourself;
 check the model carefully before continuing. Auto-detection can also be changed manually.
 
+When a device is not recognised, **Export device info** collects the BIOS manufacturer,
+product, family and system-version strings; CPU name; Windows version; and present display
+adapters' names, PCI hardware/compatible IDs, problem codes and driver details. Review and
+edit the report before choosing where to save it. It is never uploaded automatically.
+You can attach the reviewed report to a device support request using the
+[issue templates](https://github.com/exploitz86/AMD-Handheld-Driver-Installer/issues/new/choose).
+Templates for bug reports and feature requests are also available there.
+Serial numbers, device instance IDs, usernames, file paths and full registry exports are
+not intentionally included. Check the report for anything private before sharing it in
+a public GitHub issue. A report helps investigate support but does not replace testing
+on the device or necessarily include every device-specific driver setting.
+
 ## What it does
 
 1. Verifies the AMD digital signature of the installer you selected.
@@ -44,6 +56,19 @@ No AMD files are included in this repository.
 During an operation, the setup options are replaced by progress and the live log.
 After a successful driver operation, declining the restart prompt returns to the
 options. For other results, use **Back to options** to return.
+
+The app checks the latest stable GitHub release at startup; **Check updates** checks
+again on demand. It asks before downloading or installing an update, then closes and
+restarts itself. It checks the release executable's size, version and GitHub-provided
+SHA-256 digest. These releases are not code-signed: the digest detects a corrupted
+download but does not protect against a compromised GitHub account or repository.
+Checking contacts GitHub even if you decline the update. The previous executable is
+kept temporarily for recovery if the new app cannot start, and removed after it starts.
+If cleanup fails or the update is interrupted, a temporary backup may remain next to
+the app. The app must be able to write to its own folder.
+If checking or updating fails, you can still download a release manually.
+Existing releases that predate this feature must be updated manually once before
+they can check for future updates.
 
 In full-install mode, **Force reinstall even if already installed** reinstalls the driver.
 AMD Settings and AMD DVR are skipped when their exact version is installed. DVR is also

@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Timer = System.Windows.Forms.Timer;
 using System.Windows.Forms;
 
@@ -20,8 +21,22 @@ namespace AMDHandheldDriverInstaller
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--apply-update")
+            {
+                AppUpdater.Apply(args);
+                return;
+            }
+            if (args.Length > 0 && args[0] == "--finish-update")
+            {
+                try { AppUpdater.Finish(args); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("The update was installed, but its temporary files could not be removed:\n\n" + ex.Message,
+                        "AMD Handheld Driver Installer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
             bool created;
             using (Mutex m = new Mutex(true, "AMDHandheldDriverInstaller.GUI", out created))
             {
@@ -417,8 +432,9 @@ namespace AMDHandheldDriverInstaller
         Panel header, body;
         Chip chip;
         TextBox txtPath;
-        Button btnBrowse, btnReleases, btnRun, btnCancel, btnLog;
+        Button btnBrowse, btnReleases, btnRun, btnCancel, btnLog, btnExportInfo, btnUpdate;
         Label lblHint, lblModeInfo, lblStep, lblTime, lblDevHint, lblDevCap;
+        LinkLabel lnkDeviceReport;
         RadioButton rbFull, rbSoft, rbPatch, rbRevert;
         CheckBox chkSoft, chkForce, chkBlockDriverUpdates;
         ComboBox cmbDevice;
@@ -426,7 +442,7 @@ namespace AMDHandheldDriverInstaller
         SlimProgress bar;
         RichTextBox log;
         Card cardSrc, cardMode, logCard;
-        TableLayoutPanel main, prog;
+        TableLayoutPanel main, prog, deviceGrid;
         Timer clock;
 
         // ---- state ----
@@ -435,6 +451,9 @@ namespace AMDHandheldDriverInstaller
         bool cancelled;
         bool sawError;
         bool progressView;
+        bool showDeviceGuidance;
+        bool updateChecking, updating;
+        readonly bool checkUpdatesOnStartup;
         int progressValue;
         float layoutScaleY = 1f;
         float layoutScaleX = 1f;
@@ -449,8 +468,11 @@ namespace AMDHandheldDriverInstaller
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             @"AMDHandheldDriverInstaller\last-run.log");
 
-        public MainForm()
+        public MainForm() : this(true) { }
+
+        internal MainForm(bool checkUpdatesOnStartup)
         {
+            this.checkUpdatesOnStartup = checkUpdatesOnStartup;
             AutoScaleMode = AutoScaleMode.None;
             Text = "AMD Handheld Driver Installer";
             Font = new Font("Segoe UI", 9.5f);
@@ -569,15 +591,28 @@ namespace AMDHandheldDriverInstaller
             cardDev.Padding = new Padding(20, 10, 20, 8);
             cardDev.Margin = new Padding(0, 0, 0, 12);
 
-            TableLayoutPanel dv = MakeGrid();
-            dv.ColumnCount = 1;
-            dv.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            dv.RowCount = 3;
-            dv.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
-            dv.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
-            dv.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            deviceGrid = MakeGrid();
+            deviceGrid.ColumnCount = 1;
+            deviceGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            deviceGrid.RowCount = 4;
+            deviceGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
+            deviceGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+            deviceGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
+            deviceGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 0f));
             lblDevCap = MakeLabel("YOUR DEVICE", new Font("Segoe UI Semibold", 8.5f), UI.Muted);
-            dv.Controls.Add(lblDevCap, 0, 0);
+            TableLayoutPanel deviceHeading = MakeGrid();
+            deviceHeading.ColumnCount = 2;
+            deviceHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            deviceHeading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            deviceHeading.Controls.Add(lblDevCap, 0, 0);
+            btnExportInfo = MakeButton("Export device info", UI.Btn2, UI.Btn2Hover, 140);
+            btnExportInfo.Font = new Font("Segoe UI Semibold", 8.5f);
+            btnExportInfo.Height = 26;
+            btnExportInfo.Margin = new Padding(6, 0, 0, 0);
+            btnExportInfo.Anchor = AnchorStyles.Right;
+            btnExportInfo.Visible = false;
+            deviceHeading.Controls.Add(btnExportInfo, 1, 0);
+            deviceGrid.Controls.Add(deviceHeading, 0, 0);
 
             cmbDevice = new ComboBox();
             UI.ConfigureComboBox(cmbDevice);
@@ -592,12 +627,25 @@ namespace AMDHandheldDriverInstaller
             cmbDevice.Items.Add("Legion Go 2  (Z2 Extreme)");
             cmbDevice.Items.Add("Legion Go  (Z1 / Z1 Extreme)");
             cmbDevice.Items.Add("Legion Go S  (Z2 Go / Z1 Extreme)");
-            dv.Controls.Add(cmbDevice, 0, 1);
+            deviceGrid.Controls.Add(cmbDevice, 0, 1);
 
             lblDevHint = MakeLabel("", new Font("Segoe UI", 9f), UI.Muted);
-            dv.Controls.Add(lblDevHint, 0, 2);
+            deviceGrid.Controls.Add(lblDevHint, 0, 2);
+            lnkDeviceReport = new LinkLabel();
+            lnkDeviceReport.Text = "Export device info, review it, then attach it to a GitHub issue.";
+            lnkDeviceReport.LinkArea = new LinkArea(lnkDeviceReport.Text.IndexOf("GitHub issue", StringComparison.Ordinal), "GitHub issue".Length);
+            lnkDeviceReport.Font = new Font("Segoe UI", 9f);
+            lnkDeviceReport.ForeColor = UI.Warn;
+            lnkDeviceReport.LinkColor = UI.Accent;
+            lnkDeviceReport.ActiveLinkColor = UI.Accent2;
+            lnkDeviceReport.VisitedLinkColor = UI.Accent;
+            lnkDeviceReport.Dock = DockStyle.Fill;
+            lnkDeviceReport.TextAlign = ContentAlignment.MiddleLeft;
+            lnkDeviceReport.Margin = new Padding(0);
+            lnkDeviceReport.Visible = false;
+            deviceGrid.Controls.Add(lnkDeviceReport, 0, 3);
 
-            cardDev.Controls.Add(dv);
+            cardDev.Controls.Add(deviceGrid);
             main.Controls.Add(cardDev, 0, 0);
 
             // ----- source card -----
@@ -793,6 +841,10 @@ namespace AMDHandheldDriverInstaller
             chip.BackColor = UI.Bg;
             chip.SetState("Ready", UI.Accent);
             header.Controls.Add(chip);
+            btnUpdate = MakeButton("Check updates", UI.Btn2, UI.Btn2Hover, 145);
+            btnUpdate.Height = 30;
+            btnUpdate.Font = new Font("Segoe UI Semibold", 9f);
+            header.Controls.Add(btnUpdate);
             header.Resize += delegate { PlaceChip(); };
 
             // Fill control first, then the docked edges.
@@ -832,6 +884,12 @@ namespace AMDHandheldDriverInstaller
         {
             if (chip == null || header == null) return;
             chip.Location = new Point(header.ClientSize.Width - chip.Width - 28, (header.ClientSize.Height - chip.Height) / 2);
+            if (btnUpdate != null)
+            {
+                int inset = (int)Math.Round(12f * header.ClientSize.Height / 152f);
+                btnUpdate.Location = new Point(header.ClientSize.Width - btnUpdate.Width - inset,
+                    header.ClientSize.Height - btnUpdate.Height - inset);
+            }
         }
 
         void DrawHeaderIcon(Graphics g, Rectangle bounds)
@@ -923,6 +981,17 @@ namespace AMDHandheldDriverInstaller
             };
             btnCancel.Click += delegate { CancelRun(); };
             btnLog.Click += delegate { OpenLog(); };
+            btnUpdate.Click += delegate { CheckForAppUpdates(false); };
+            btnExportInfo.Click += delegate { ExportDeviceInfo(); };
+            lnkDeviceReport.LinkClicked += delegate
+            {
+                try { Process.Start(new ProcessStartInfo(DeviceIssuesUrl) { UseShellExecute = true }); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not open GitHub issues. Open this address in your browser:\n\n" +
+                        DeviceIssuesUrl + "\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
 
             EventHandler modeChanged = delegate { UpdateUi(); };
             rbFull.CheckedChanged += modeChanged;
@@ -959,6 +1028,7 @@ namespace AMDHandheldDriverInstaller
             Shown += delegate
             {
                 FitToWorkingArea(Screen.FromControl(this).WorkingArea);
+                if (checkUpdatesOnStartup) CheckForAppUpdates(true);
             };
 
             clock = new Timer();
@@ -971,14 +1041,82 @@ namespace AMDHandheldDriverInstaller
 
             FormClosing += delegate(object s, FormClosingEventArgs e)
             {
-                if (running)
+                if (running || updating)
                 {
                     e.Cancel = true;
-                    MessageBox.Show(this, "An operation is still running. Press Cancel first if you really want to stop it.",
+                    MessageBox.Show(this, updating ? "The application update is still in progress." :
+                        "An operation is still running. Press Cancel first if you really want to stop it.",
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             };
             FormClosed += delegate { CleanupTemp(); };
+        }
+
+        async void CheckForAppUpdates(bool startup)
+        {
+            if (updateChecking || updating || running) return;
+            updateChecking = true;
+            btnUpdate.Enabled = false;
+            btnUpdate.Text = "Checking...";
+            AppRelease release;
+            try { release = await Task.Run(() => AppUpdater.Check()); }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                    MessageBox.Show(this, "Could not check GitHub for application updates:\n\n" + ex.Message,
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally
+            {
+                updateChecking = false;
+                if (!IsDisposed) { btnUpdate.Text = "Check updates"; UpdateUi(); }
+            }
+            if (IsDisposed) return;
+            Version current = typeof(Program).Assembly.GetName().Version;
+            if (release.Version <= current)
+            {
+                if (!startup) MessageBox.Show(this, "The application is up to date (" + current + ").",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (running)
+            {
+                MessageBox.Show(this, "Application version " + release.Version +
+                    " is available. After the current operation finishes, select Check updates to install it.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (MessageBox.Show(this, "Application version " + release.Version + " is available (current: " + current +
+                ").\n\nDownload and install it now? The application will close and restart.",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            updating = true;
+            UpdateUi();
+            btnUpdate.Text = "Downloading...";
+            string stage = null;
+            try
+            {
+                stage = await Task.Run(() => AppUpdater.Download(release));
+                AppUpdater.StartHelper(stage, release);
+                updating = false;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                string cleanupError = "";
+                if (stage != null)
+                {
+                    try { AppUpdater.DeleteStage(stage); }
+                    catch (Exception cleanup) { cleanupError = "\n\nTemporary files remain at " + stage + ":\n" + cleanup.Message; }
+                }
+                MessageBox.Show(this, "Could not install the application update:\n\n" + ex.Message + cleanupError,
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                updating = false;
+                if (!IsDisposed) { btnUpdate.Text = "Check updates"; UpdateUi(); }
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1065,7 +1203,7 @@ namespace AMDHandheldDriverInstaller
 
         // ------------------------------------------------------------ mode handling
 
-        static string BiosValue(string name)
+        internal static string BiosValue(string name)
         {
             object v = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", name, null);
             return v == null ? "" : v.ToString().Trim();
@@ -1112,6 +1250,40 @@ namespace AMDHandheldDriverInstaller
             return -1;
         }
 
+        const string DeviceIssuesUrl = "https://github.com/exploitz86/AMD-Handheld-Driver-Installer/issues";
+
+        void SetDeviceGuidance(bool show)
+        {
+            if (show == showDeviceGuidance) return;
+            showDeviceGuidance = show;
+            lnkDeviceReport.Visible = show;
+            deviceGrid.RowStyles[3].Height = show ? 24f * layoutScaleY : 0f;
+            setupRowHeights[0] += (show ? 24f : -24f) * layoutScaleY;
+            if (!progressView)
+            {
+                main.RowStyles[0].Height = setupRowHeights[0];
+                body.AutoScrollMinSize = new Size(bodyMinWidth, (int)Math.Ceiling((show ? 524 : 500) * layoutScaleY));
+            }
+        }
+
+        void ShowDetectionResult(int index, string details)
+        {
+            btnExportInfo.Visible = index < 0;
+            SetDeviceGuidance(index < 0);
+            if (index >= 0)
+            {
+                cmbDevice.SelectedIndex = index;
+                lblDevCap.Text = "YOUR DEVICE  -  AUTO-DETECTED: " + cmbDevice.Items[index].ToString().ToUpperInvariant() + "  (" + details + ")";
+                lblDevCap.ForeColor = UI.Good;
+            }
+            else
+            {
+                cmbDevice.SelectedIndex = -1;
+                lblDevCap.Text = "YOUR DEVICE  -  NOT RECOGNISED";
+                lblDevCap.ForeColor = UI.Warn;
+            }
+        }
+
         void DetectDevice()
         {
             try
@@ -1122,17 +1294,7 @@ namespace AMDHandheldDriverInstaller
                 int idx = DetectDeviceIndex(manufacturer, product, gpuIds);
                 string what = (product.Length > 0 ? product : "unknown model") +
                     ", present AMD GPUs: " + gpuIds.Count;
-                if (idx >= 0)
-                {
-                    cmbDevice.SelectedIndex = idx;
-                    lblDevCap.Text = "YOUR DEVICE  -  AUTO-DETECTED: " + cmbDevice.Items[idx].ToString().ToUpperInvariant() + "  (" + what + ")";
-                    lblDevCap.ForeColor = UI.Good;
-                }
-                else
-                {
-                    lblDevCap.Text = "YOUR DEVICE  -  NOT RECOGNISED (" + what + "), PLEASE PICK MANUALLY";
-                    lblDevCap.ForeColor = UI.Warn;
-                }
+                ShowDetectionResult(idx, what);
                 AppendLogDeferred = "Detection: " + manufacturer + ", " + what +
                     (gpuIds.Count == 1 ? ", " + gpuIds[0].Split('\\')[1] : "");
             }
@@ -1141,10 +1303,31 @@ namespace AMDHandheldDriverInstaller
                 if (!(ex is ManagementException || ex is UnauthorizedAccessException ||
                       ex is System.Security.SecurityException || ex is COMException || ex is IOException))
                     throw;
-                lblDevCap.Text = "YOUR DEVICE  -  DETECTION FAILED, PLEASE PICK MANUALLY";
+                lblDevCap.Text = "YOUR DEVICE  -  DETECTION FAILED";
                 lblDevCap.ForeColor = UI.Warn;
+                btnExportInfo.Visible = true;
+                SetDeviceGuidance(true);
                 AppendLogDeferred = "Device detection failed: " + ex.Message;
             }
+        }
+
+        void ExportDeviceInfo()
+        {
+            string report;
+            try
+            {
+                UseWaitCursor = true;
+                report = DeviceReport.Collect();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not collect device information. No report was saved.\n\n" + ex.Message,
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            finally { UseWaitCursor = false; }
+            using (DeviceReportPreview preview = new DeviceReportPreview(report))
+                preview.ShowDialog(this);
         }
 
         string AppendLogDeferred = "";
@@ -1174,7 +1357,7 @@ namespace AMDHandheldDriverInstaller
             main.RowStyles[4].SizeType = showProgress ? SizeType.Percent : SizeType.Absolute;
             main.RowStyles[4].Height = showProgress ? 100f : 0f;
             body.AutoScrollMinSize = new Size(bodyMinWidth,
-                (int)Math.Ceiling((showProgress ? 220 : 500) * layoutScaleY));
+                (int)Math.Ceiling((showProgress ? 220 : showDeviceGuidance ? 524 : 500) * layoutScaleY));
             body.AutoScrollPosition = Point.Empty;
             main.ResumeLayout(true);
         }
@@ -1183,9 +1366,11 @@ namespace AMDHandheldDriverInstaller
         {
             bool go2 = IsGo2();
             Mode m = CurrentMode();
-            bool idle = !running;
+            bool idle = !running && !updating;
 
             cmbDevice.Enabled = idle;
+            btnExportInfo.Enabled = idle;
+            btnUpdate.Enabled = idle && !updateChecking;
             lblDevHint.Text = cmbDevice.SelectedIndex < 0
                 ? "Select your device before continuing."
                 : go2

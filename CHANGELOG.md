@@ -1,8 +1,12 @@
 This fork is based on [`omarrana/Legion-go-Amd-Drivers-installer`](https://github.com/omarrana/Legion-go-Amd-Drivers-installer), compared with its `upstream/main` at `63a9fdf` (`Create main.yml`). The upstream driver installation and patch/revert workflow is retained; the changes below describe additions and modifications in this fork.
 
-# Unreleased
+# Changes in version 3.0.0.0
 
 - Added opt-in installation of application updates from the latest GitHub release, with a startup check, SHA-256 verification and temporary recovery of the previous executable.
+- Made automatic device detection more conservative by requiring a matching Lenovo model and a single present AMD GPU with a known device, subsystem and revision ID. Unknown or conflicting devices require manual selection.
+- Improved generic Legion Go and Go S driver selection to match Windows hardware and compatible IDs. Installation stops if no entry matches or the match is ambiguous instead of falling back to an arbitrary entry. Driver selection is checked before changing Windows Update settings.
+- Added an optional device information export for unrecognised devices, with a review and save dialog and guidance for sharing the report in a GitHub issue. Reports are not uploaded automatically and intentionally exclude serial numbers and device instance IDs.
+- Added GitHub issue templates for device support requests, bug reports and feature requests.
 
 # Changes compared with upstream in version 2.0.0.0
 

@@ -476,7 +476,7 @@ public static class Go2Bind
 
     // Installs the driver node whose description matches onto the given device, from a single INF,
     // exactly like Device Manager > Update driver > Have Disk. Returns "installed" or "installed;reboot".
-    public static string Bind(string infPath, string instanceId, string description, string hardwareId)
+    public static string Bind(string infPath, string instanceId, string description, string hardwareId, bool requireExactHardwareId)
     {
         Guid displayClass = new Guid("4d36e968-e325-11ce-bfc1-08002be10318");
         IntPtr set = SetupDiGetClassDevs(ref displayClass, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT);
@@ -534,8 +534,8 @@ public static class Go2Bind
                 }
                 if (!haveFallback) { fallback = drv; haveFallback = true; fbSection = section; fbHw = hw; }
             }
-            if (!picked && haveFallback) { drv = fallback; picked = true; pickedSection = fbSection; pickedHw = fbHw; }
-            if (!picked) throw new InvalidOperationException("No driver entry named '" + description + "' in that INF (" + scanned + " entries scanned).");
+            if (!picked && haveFallback && !requireExactHardwareId) { drv = fallback; picked = true; pickedSection = fbSection; pickedHw = fbHw; }
+            if (!picked) throw new InvalidOperationException("No driver entry named '" + description + "' with hardware ID '" + hardwareId + "' was found in that INF (" + scanned + " entries scanned).");
 
             drv.DriverType = SPDIT_CLASSDRIVER;
             if (!SetupDiSetSelectedDriver(set, ref dev, ref drv)) throw Fail("SetupDiSetSelectedDriver failed");
@@ -655,28 +655,30 @@ function Pick-StrixEntry([string]$InfPath){
     return $pick
 }
 function Pick-GenericEntry([string]$InfPath,[string]$Id){
-    # Picks the INF entry that matches the GPU's real DEV/REV (used for the non-Go-2 handhelds).
     $dm=[regex]::Match($Id,'(?i)VEN_1002&DEV_([0-9A-F]{4})')
     if(-not $dm.Success){throw "Cannot read the AMD DEV id from: $Id"}
     $dev=$dm.Groups[1].Value.ToUpperInvariant()
+    $hardwareIds=@((Get-PnpDeviceProperty -InstanceId $Id -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data)
+    $compatibleIds=@((Get-PnpDeviceProperty -InstanceId $Id -KeyName 'DEVPKEY_Device_CompatibleIds' -ErrorAction Stop).Data)
+    if($hardwareIds.Count -eq 0 -or -not $hardwareIds[0]){throw "Windows did not provide hardware IDs for GPU: $Id"}
     $t=$Latin1.GetString([IO.File]::ReadAllBytes($InfPath))
     $rows=@()
-    foreach($mm in [regex]::Matches($t,'(?m)^"%([^%"]+)%"\s*=\s*[A-Za-z0-9_]+\s*,\s*(PCI\\VEN_1002&DEV_'+$dev+'[^\s,;]*)')){
+    foreach($mm in [regex]::Matches($t,'(?m)^"%([^%"]+)%"\s*=\s*([A-Za-z0-9_]+)\s*,\s*(PCI\\VEN_1002&DEV_'+$dev+'[^\s,;]*)')){
         $s=[regex]::Match($t,'(?m)^'+[regex]::Escape($mm.Groups[1].Value)+'\s*=\s*"([^"]*)"')
-        if($s.Success){$rows+=[pscustomobject]@{Description=$s.Groups[1].Value;HardwareId=$mm.Groups[2].Value}}
+        if($s.Success){$rows+=[pscustomobject]@{Description=$s.Groups[1].Value;Section=$mm.Groups[2].Value;HardwareId=$mm.Groups[3].Value}}
     }
     if($rows.Count -eq 0){throw "The AMD INF has no entry for DEV_$dev. This driver package does not support this GPU."}
-    $rv=[regex]::Match($Id,'(?i)&REV_([0-9A-F]{2})');$sv=[regex]::Match($Id,'(?i)&SUBSYS_([0-9A-F]{8})')
-    $fit=@()
-    foreach($r in $rows){
-        $hr=[regex]::Match($r.HardwareId,'(?i)&REV_([0-9A-F]{2})');$hs=[regex]::Match($r.HardwareId,'(?i)&SUBSYS_([0-9A-F]{8})')
-        if($hr.Success -and (-not $rv.Success -or $hr.Groups[1].Value -ne $rv.Groups[1].Value)){continue}
-        if($hs.Success -and (-not $sv.Success -or $hs.Groups[1].Value -ne $sv.Groups[1].Value)){continue}
-        $fit+=$r
+    foreach($deviceId in @($hardwareIds+$compatibleIds)){
+        if(-not $deviceId){continue}
+        $fit=@($rows|Where-Object{$_.HardwareId -eq $deviceId})
+        if($fit.Count -eq 0){continue}
+        $distinct=@($fit|Select-Object Description,Section -Unique)
+        if($distinct.Count -ne 1){
+            throw "The AMD INF has multiple driver entries for GPU ID $deviceId. Cannot safely choose between them."
+        }
+        return $fit[0]
     }
-    $best=$fit|Sort-Object{$_.HardwareId.Length} -Descending|Select-Object -First 1
-    if(-not $best){$best=$rows[0]}
-    return $best
+    throw "The AMD INF has no hardware or compatible ID matching this GPU (DEV_$dev). Cannot safely choose a driver entry."
 }
 function Stage-DriverPackage([string]$InfPath){
     $prev=$ErrorActionPreference;$ErrorActionPreference='Continue'
@@ -993,10 +995,6 @@ try{
     $wantSoftware=(-not $NoSoftware)
     $wt=''
     if((-not $SkipBind) -or $SoftwareOnly -or ($wantSoftware -and ($Installer -ne '' -or $ExtractedFolder -ne ''))){$wt=Resolve-Source}
-    if($ExcludeWindowsUpdateDrivers -and -not $SoftwareOnly){
-        Say 'Configuring Windows Update driver settings for all devices...' 'Cyan'
-        Set-DriverUpdateProtection ([Microsoft.Win32.Registry]::LocalMachine)
-    }
     if((-not $SkipBind) -and (-not $SoftwareOnly)){
         $infFile=@(Get-ChildItem -LiteralPath $wt -File|Where-Object{$_.Name -match '^u\d+\.inf$'})[0]
         if(-not(Test-Path -LiteralPath (Join-Path $wt ([IO.Path]::GetFileNameWithoutExtension($infFile.Name)+'.cat')) -PathType Leaf)){throw 'The official catalog (.cat) is missing next to the INF.'}
@@ -1009,16 +1007,24 @@ try{
             if((Test-Path -LiteralPath $boundInf -PathType Leaf) -and ((Sha $boundInf) -eq (Sha $infFile.FullName))){$already=$true}
         }
         if($ForceReinstall){$already=$false}
+        if(-not $already){
+            if($Device -eq 'Auto'){$entry=Pick-GenericEntry $infFile.FullName $id}else{$entry=Pick-StrixEntry $infFile.FullName}
+        }
+    }
+    if($ExcludeWindowsUpdateDrivers -and -not $SoftwareOnly){
+        Say 'Configuring Windows Update driver settings for all devices...' 'Cyan'
+        Set-DriverUpdateProtection ([Microsoft.Win32.Registry]::LocalMachine)
+    }
+    if((-not $SkipBind) -and (-not $SoftwareOnly)){
         if($already){
             Say '[SKIP] This exact official driver is already installed on the GPU.'
         }else{
-            if($Device -eq 'Auto'){$entry=Pick-GenericEntry $infFile.FullName $id}else{$entry=Pick-StrixEntry $infFile.FullName}
             Remove-StalePackages $infFile.Name
             Say 'Staging the official driver package in the Windows driver store (pnputil)...' 'Cyan'
             $oem=Stage-DriverPackage $infFile.FullName
             Say "Staged as $oem" 'Gray'
             Say "Installing driver entry '$($entry.Description)' ($($entry.HardwareId)) on the GPU (like Have Disk)..." 'Cyan'
-            $r=[Go2Bind]::Bind($oem,$id,$entry.Description,$entry.HardwareId)
+            $r=[Go2Bind]::Bind($oem,$id,$entry.Description,$entry.HardwareId,($Device -eq 'Auto'))
             Say "[OK] Driver $r. (Code 43 right now is expected until the patch is applied and you restart.)" 'Green'
         }
     }

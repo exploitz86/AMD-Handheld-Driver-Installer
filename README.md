@@ -13,7 +13,10 @@ It wraps a PowerShell script (embedded in the exe) and shows progress and a live
 | Legion Go (Z1 / Z1 Extreme) | Reported working |
 | Legion Go S (Z2 Go) | **Untested** - uses the same generic path; reports welcome |
 
-The device is auto-detected (BIOS model + AMD GPU ID) and can be changed manually.
+Auto-detection requires a matching Lenovo BIOS model and a single present AMD GPU with a
+known exact device, subsystem, and revision ID. Other variants, including Go S Z2 Go, may
+require manual selection. If detection fails or is uncertain, select the device yourself;
+check the model carefully before continuing. Auto-detection can also be changed manually.
 
 ## What it does
 
@@ -23,6 +26,11 @@ The device is auto-detected (BIOS model + AMD GPU ID) and can be changed manuall
 4. Optionally installs AMD Software (Adrenalin).
 5. Optionally blocks windows driver updates, preventing windows to overwrite it.
 6. Restart Windows.
+
+For the generic Legion Go / Go S path, the installer selects a driver entry using
+Windows' hardware and compatible IDs, not the GPU's marketing name. If no entry
+matches or the matching entry is ambiguous, it stops rather than guessing. This
+does not guarantee that every Z1 or Z2 Go variant has been tested.
 
 No AMD files are included in this repository.
 
@@ -108,6 +116,9 @@ the build is also available as a workflow artifact.
 - **Code 43 after install:** restart; if it persists, open an issue with the log and the GPU Hardware ID
   (Device Manager > Display adapters > Properties > Details > Hardware Ids).
 - **"AMD INF has no entry for DEV_xxxx":** that Adrenalin version does not include your GPU.
+- **No matching or multiple matching GPU entries:** the installer cannot safely choose a
+  driver entry from that package. Check the GPU hardware IDs and driver package before
+  proceeding; the app will not automatically force an unrelated entry.
 - **Undo:** use *Revert patch*, or Device Manager > Roll Back Driver.
 
 ## Disclaimer

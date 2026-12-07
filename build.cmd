@@ -22,7 +22,7 @@ if errorlevel 1 (
   /resource:app.ico,AppIcon.ico ^
   /resource:Driver-Installer.ps1,Installer.ps1 ^
   /resource:PostbootVerifier.ps1,PostbootVerifier.ps1 ^
-  /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll ^
+  /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Management.dll /reference:System.Windows.Forms.dll ^
   Program.cs AmdReleasePicker.cs "%VERSION_SOURCE%"
 set "BUILD_ERROR=%ERRORLEVEL%"
 del /q "%VERSION_SOURCE%" >nul 2>nul

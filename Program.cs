@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
+using System.Management;
 using Microsoft.Win32;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -591,7 +592,6 @@ namespace AMDHandheldDriverInstaller
             cmbDevice.Items.Add("Legion Go 2  (Z2 Extreme)");
             cmbDevice.Items.Add("Legion Go  (Z1 / Z1 Extreme)");
             cmbDevice.Items.Add("Legion Go S  (Z2 Go / Z1 Extreme)");
-            cmbDevice.SelectedIndex = 0;
             dv.Controls.Add(cmbDevice, 0, 1);
 
             lblDevHint = MakeLabel("", new Font("Segoe UI", 9f), UI.Muted);
@@ -929,7 +929,15 @@ namespace AMDHandheldDriverInstaller
             rbSoft.CheckedChanged += modeChanged;
             rbPatch.CheckedChanged += modeChanged;
             rbRevert.CheckedChanged += modeChanged;
-            cmbDevice.SelectedIndexChanged += modeChanged;
+            cmbDevice.SelectedIndexChanged += delegate
+            {
+                if (cmbDevice.SelectedIndex >= 0)
+                {
+                    lblDevCap.Text = "YOUR DEVICE  -  MANUALLY SELECTED";
+                    lblDevCap.ForeColor = UI.Warn;
+                }
+                modeChanged(null, EventArgs.Empty);
+            };
 
             txtPath.TextChanged += delegate { if (!running) ValidatePathHint(false); };
 
@@ -1059,77 +1067,91 @@ namespace AMDHandheldDriverInstaller
 
         static string BiosValue(string name)
         {
-            try
-            {
-                object v = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", name, null);
-                return v == null ? "" : v.ToString().Trim();
-            }
-            catch { return ""; }
+            object v = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", name, null);
+            return v == null ? "" : v.ToString().Trim();
         }
 
-        static string FindAmdGpuId()
+        static List<string> FindPresentAmdGpus()
         {
-            try
+            List<string> ids = new List<string>();
+            using (ManagementObjectSearcher search = new ManagementObjectSearcher(
+                "SELECT PNPDeviceID FROM Win32_PnPEntity WHERE PNPClass = 'Display' AND Present = TRUE"))
+            using (ManagementObjectCollection devices = search.Get())
             {
-                using (RegistryKey pci = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI"))
+                foreach (ManagementObject device in devices)
                 {
-                    if (pci == null) return "";
-                    foreach (string dev in pci.GetSubKeyNames())
+                    using (device)
                     {
-                        if (!dev.StartsWith("VEN_1002", StringComparison.OrdinalIgnoreCase)) continue;
-                        using (RegistryKey dk = pci.OpenSubKey(dev))
-                        {
-                            if (dk == null) continue;
-                            foreach (string inst in dk.GetSubKeyNames())
-                            {
-                                using (RegistryKey ik = dk.OpenSubKey(inst))
-                                {
-                                    if (ik == null) continue;
-                                    object c = ik.GetValue("Class");
-                                    if (c != null && string.Equals(c.ToString(), "Display", StringComparison.OrdinalIgnoreCase)) return dev;
-                                }
-                            }
-                        }
+                        string id = Convert.ToString(device["PNPDeviceID"]);
+                        if (id.StartsWith(@"PCI\VEN_1002&", StringComparison.OrdinalIgnoreCase)) ids.Add(id);
                     }
                 }
             }
-            catch { }
-            return "";
+            return ids;
+        }
+
+        internal static int DetectDeviceIndex(string manufacturer, string product, IList<string> gpuIds)
+        {
+            if (!String.Equals(manufacturer.Trim(), "LENOVO", StringComparison.OrdinalIgnoreCase) || gpuIds.Count != 1)
+                return -1;
+
+            string[] parts = gpuIds[0].Split('\\');
+            if (parts.Length < 3 || !String.Equals(parts[0], "PCI", StringComparison.OrdinalIgnoreCase))
+                return -1;
+            string hardwareId = @"PCI\" + parts[1];
+            string model = product.Trim().ToUpperInvariant();
+            if ((model == "83N0" || model == "83N1") &&
+                String.Equals(hardwareId, @"PCI\VEN_1002&DEV_150E&SUBSYS_381C17AA&REV_C5", StringComparison.OrdinalIgnoreCase))
+                return 0;
+            if (model == "83E1" &&
+                String.Equals(hardwareId, @"PCI\VEN_1002&DEV_15BF&SUBSYS_381217AA&REV_04", StringComparison.OrdinalIgnoreCase))
+                return 1;
+            if ((model == "83L3" || model == "83N6" || model == "83Q2" || model == "83Q3") &&
+                String.Equals(hardwareId, @"PCI\VEN_1002&DEV_15BF&SUBSYS_380C17AA&REV_04", StringComparison.OrdinalIgnoreCase))
+                return 2;
+            return -1;
         }
 
         void DetectDevice()
         {
-            string product = BiosValue("SystemProductName");
-            string blob = (BiosValue("SystemFamily") + " " + BiosValue("SystemVersion") + " " + product).ToLowerInvariant();
-            string gpu = FindAmdGpuId();
-            string p = product.ToUpperInvariant();
-            int idx = -1;
-
-            if (gpu.IndexOf("DEV_150E", StringComparison.OrdinalIgnoreCase) >= 0) idx = 0;
-            else if (blob.Contains("legion go 2") || p == "83N0" || p == "83N1") idx = 0;
-            else if (blob.Contains("legion go s") || p == "83L3" || p == "83N6" || p == "83Q2" || p == "83Q3") idx = 2;
-            else if (blob.Contains("legion go") || p == "83E1") idx = 1;
-
-            string what = (product.Length > 0 ? product : "unknown model") + (gpu.Length > 0 ? ", GPU " + gpu.Split('&')[1] : "");
-            if (idx >= 0)
+            try
             {
-                cmbDevice.SelectedIndex = idx;
-                lblDevCap.Text = "YOUR DEVICE  -  AUTO-DETECTED: " + cmbDevice.Items[idx].ToString().ToUpperInvariant() + "  (" + what + ")";
-                lblDevCap.ForeColor = UI.Good;
+                string manufacturer = BiosValue("SystemManufacturer");
+                string product = BiosValue("SystemProductName");
+                List<string> gpuIds = FindPresentAmdGpus();
+                int idx = DetectDeviceIndex(manufacturer, product, gpuIds);
+                string what = (product.Length > 0 ? product : "unknown model") +
+                    ", present AMD GPUs: " + gpuIds.Count;
+                if (idx >= 0)
+                {
+                    cmbDevice.SelectedIndex = idx;
+                    lblDevCap.Text = "YOUR DEVICE  -  AUTO-DETECTED: " + cmbDevice.Items[idx].ToString().ToUpperInvariant() + "  (" + what + ")";
+                    lblDevCap.ForeColor = UI.Good;
+                }
+                else
+                {
+                    lblDevCap.Text = "YOUR DEVICE  -  NOT RECOGNISED (" + what + "), PLEASE PICK MANUALLY";
+                    lblDevCap.ForeColor = UI.Warn;
+                }
+                AppendLogDeferred = "Detection: " + manufacturer + ", " + what +
+                    (gpuIds.Count == 1 ? ", " + gpuIds[0].Split('\\')[1] : "");
             }
-            else
+            catch (Exception ex)
             {
-                lblDevCap.Text = "YOUR DEVICE  -  NOT RECOGNISED (" + what + "), PLEASE PICK MANUALLY";
+                if (!(ex is ManagementException || ex is UnauthorizedAccessException ||
+                      ex is System.Security.SecurityException || ex is COMException || ex is IOException))
+                    throw;
+                lblDevCap.Text = "YOUR DEVICE  -  DETECTION FAILED, PLEASE PICK MANUALLY";
                 lblDevCap.ForeColor = UI.Warn;
+                AppendLogDeferred = "Device detection failed: " + ex.Message;
             }
-            AppendLogDeferred = "Detected: " + what;
         }
 
         string AppendLogDeferred = "";
 
         bool IsGo2()
         {
-            return cmbDevice.SelectedIndex <= 0;
+            return cmbDevice.SelectedIndex == 0;
         }
 
         Mode CurrentMode()
@@ -1164,7 +1186,9 @@ namespace AMDHandheldDriverInstaller
             bool idle = !running;
 
             cmbDevice.Enabled = idle;
-            lblDevHint.Text = go2
+            lblDevHint.Text = cmbDevice.SelectedIndex < 0
+                ? "Select your device before continuing."
+                : go2
                 ? "Installs the official AMD driver and applies the driver patch."
                 : "Installs the official AMD driver and adds your GPU to its allow-list (amdgcf.dat) to avoid Code 43. Experimental.";
             lblDevHint.ForeColor = go2 ? UI.Muted : UI.Warn;
@@ -1178,7 +1202,7 @@ namespace AMDHandheldDriverInstaller
             txtPath.ReadOnly = !(idle && NeedsInstaller());
             txtPath.ForeColor = (idle && NeedsInstaller()) ? UI.Fg : UI.Muted;
 
-            btnRun.Enabled = idle;
+            btnRun.Enabled = idle && (progressView || cmbDevice.SelectedIndex >= 0);
             btnCancel.Enabled = running;
             btnRun.BackColor = idle ? UI.Primary : Color.FromArgb(72, 48, 48);
             btnCancel.BackColor = running ? Color.FromArgb(120, 48, 52) : UI.Btn2;
@@ -1319,6 +1343,12 @@ namespace AMDHandheldDriverInstaller
         void StartRun()
         {
             if (running) return;
+            if (cmbDevice.SelectedIndex < 0)
+            {
+                MessageBox.Show(this, "Select your device before continuing.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbDevice.Focus();
+                return;
+            }
             Mode m = CurrentMode();
 
             if (NeedsInstaller() && !ValidatePathHint(true))

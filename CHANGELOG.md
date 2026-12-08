@@ -1,5 +1,9 @@
 This fork is based on [`omarrana/Legion-go-Amd-Drivers-installer`](https://github.com/omarrana/Legion-go-Amd-Drivers-installer), compared with its `upstream/main` at `63a9fdf` (`Create main.yml`). The upstream driver installation and patch/revert workflow is retained; the changes below describe additions and modifications in this fork.
 
+# Changes in version 3.0.0.1
+
+- Adapted upstream's Legion Go resolution fix: apply Lenovo display-mode and brightness settings to AMD GPUs with subsystem `381217AA`.
+
 # Changes in version 3.0.0.0
 
 - Added opt-in installation of application updates from the latest GitHub release, with a startup check, SHA-256 verification and temporary recovery of the previous executable.

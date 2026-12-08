@@ -44,6 +44,10 @@ Windows' hardware and compatible IDs, not the GPU's marketing name. If no entry
 matches or the matching entry is ambiguous, it stops rather than guessing. This
 does not guarantee that every Z1 or Z2 Go variant has been tested.
 
+For the original Legion Go GPU with Lenovo subsystem ID `381217AA`, the installer
+also applies Lenovo display-mode and brightness settings, adapted from the upstream
+project's resolution fix. Other generic devices do not receive these settings.
+
 No AMD files are included in this repository.
 
 ## Use
